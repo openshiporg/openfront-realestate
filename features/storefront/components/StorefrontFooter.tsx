@@ -37,6 +37,7 @@ export function StorefrontFooter({ settings, sections = { neighborhoods: true, a
               <li><Link href="/account/saved">Saved homes</Link></li>
               <li><Link href="/account">My showings</Link></li>
               <li><Link href="/account/questions">Questions</Link></li>
+              <li><Link href="/account/payments">Payments</Link></li>
             </ul>
           </nav>
 

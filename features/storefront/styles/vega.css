@@ -712,8 +712,9 @@
   .sf-prose > p { max-width: 40ch; color: var(--sf-ink); font-size: 1.1875rem; line-height: 1.55; }
   .sf-prose__after { margin-top: 0.25rem; }
 
-  .sf-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: 1px; border: 1px solid var(--sf-line); border-radius: var(--sf-radius); background: var(--sf-line); overflow: hidden; }
-  .sf-facts > div { display: grid; gap: 0.125rem; padding: 0.75rem 0.875rem; background: var(--sf-paper); min-width: 0; }
+  .sf-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr)); gap: 1px; border: 1px solid var(--sf-line); border-radius: var(--sf-radius); background: var(--sf-paper); overflow: hidden; }
+  /* Each cell draws its own hairline, so an odd number of facts leaves a blank cell, not a grey block. */
+  .sf-facts > div { display: grid; gap: 0.125rem; padding: 0.75rem 0.875rem; background: var(--sf-paper); min-width: 0; outline: 1px solid var(--sf-line); }
   .sf-facts dt { font-size: 0.8125rem; color: var(--sf-muted); }
   .sf-facts dd { font-weight: 600; overflow-wrap: anywhere; }
 
