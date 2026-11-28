@@ -1179,6 +1179,8 @@ type User {
   customerShowingsCount(where: ShowingWhereInput! = {}): Int
   customerInquiries(where: LeadActivityWhereInput! = {}, orderBy: [LeadActivityOrderByInput!]! = [], take: Int, skip: Int! = 0, cursor: LeadActivityWhereUniqueInput): [LeadActivity!]
   customerInquiriesCount(where: LeadActivityWhereInput! = {}): Int
+  customerPayments(where: PaymentWhereInput! = {}, orderBy: [PaymentOrderByInput!]! = [], take: Int, skip: Int! = 0, cursor: PaymentWhereUniqueInput): [Payment!]
+  customerPaymentsCount(where: PaymentWhereInput! = {}): Int
   savedProperties(where: SavedPropertyWhereInput! = {}, orderBy: [SavedPropertyOrderByInput!]! = [], take: Int, skip: Int! = 0, cursor: SavedPropertyWhereUniqueInput): [SavedProperty!]
   savedPropertiesCount(where: SavedPropertyWhereInput! = {}): Int
   practitionerLicenseAuthorities(where: PractitionerLicenseAuthorityWhereInput! = {}, orderBy: [PractitionerLicenseAuthorityOrderByInput!]! = [], take: Int, skip: Int! = 0, cursor: PractitionerLicenseAuthorityWhereUniqueInput): [PractitionerLicenseAuthority!]
@@ -1254,6 +1256,7 @@ input UserWhereInput {
   leadRoutingRules: LeadRoutingRuleManyRelationFilter
   customerShowings: ShowingManyRelationFilter
   customerInquiries: LeadActivityManyRelationFilter
+  customerPayments: PaymentManyRelationFilter
   savedProperties: SavedPropertyManyRelationFilter
   practitionerLicenseAuthorities: PractitionerLicenseAuthorityManyRelationFilter
   verifiedPractitionerLicenses: PractitionerLicenseAuthorityManyRelationFilter
@@ -1328,6 +1331,7 @@ input UserUpdateInput {
   leadRoutingRules: LeadRoutingRuleRelateToManyForUpdateInput
   customerShowings: ShowingRelateToManyForUpdateInput
   customerInquiries: LeadActivityRelateToManyForUpdateInput
+  customerPayments: PaymentRelateToManyForUpdateInput
   savedProperties: SavedPropertyRelateToManyForUpdateInput
   practitionerLicenseAuthorities: PractitionerLicenseAuthorityRelateToManyForUpdateInput
   verifiedPractitionerLicenses: PractitionerLicenseAuthorityRelateToManyForUpdateInput
@@ -1388,6 +1392,7 @@ input UserCreateInput {
   leadRoutingRules: LeadRoutingRuleRelateToManyForCreateInput
   customerShowings: ShowingRelateToManyForCreateInput
   customerInquiries: LeadActivityRelateToManyForCreateInput
+  customerPayments: PaymentRelateToManyForCreateInput
   savedProperties: SavedPropertyRelateToManyForCreateInput
   practitionerLicenseAuthorities: PractitionerLicenseAuthorityRelateToManyForCreateInput
   verifiedPractitionerLicenses: PractitionerLicenseAuthorityRelateToManyForCreateInput
@@ -6669,6 +6674,7 @@ type Payment {
   property: Property
   lead: Lead
   deal: Deal
+  customer: User
   createdAt: DateTime
   updatedAt: DateTime
 }
@@ -6720,6 +6726,7 @@ input PaymentWhereInput {
   property: PropertyWhereInput
   lead: LeadWhereInput
   deal: DealWhereInput
+  customer: UserWhereInput
   createdAt: DateTimeFilter
   updatedAt: DateTimeFilter
 }
@@ -6793,6 +6800,7 @@ input PaymentUpdateInput {
   property: PropertyRelateToOneForUpdateInput
   lead: LeadRelateToOneForUpdateInput
   deal: DealRelateToOneForUpdateInput
+  customer: UserRelateToOneForUpdateInput
   createdAt: DateTime
   updatedAt: DateTime
 }
@@ -6828,6 +6836,7 @@ input PaymentCreateInput {
   property: PropertyRelateToOneForCreateInput
   lead: LeadRelateToOneForCreateInput
   deal: DealRelateToOneForCreateInput
+  customer: UserRelateToOneForCreateInput
   createdAt: DateTime
   updatedAt: DateTime
 }
@@ -7418,6 +7427,7 @@ type Query {
   publicBrokerageIdentity(brokerageSlug: String): PublicBrokerageIdentityState!
   customerShowingHistory(brokerageSlug: String!, id: ID): [CustomerShowing!]!
   customerInquiryHistory(brokerageSlug: String!): [CustomerInquiry!]!
+  customerPaymentHistory(brokerageSlug: String!): [CustomerPayment!]!
   customerSavedProperties(brokerageSlug: String!): [CustomerSavedProperty!]!
   customerSavedHomes(brokerageSlug: String!): [PublicRealEstateListing!]!
   publicRealEstateListings(brokerageSlug: String!, filters: PublicRealEstateListingFilters, take: Int = 24, skip: Int = 0): [PublicRealEstateListing!]!
@@ -8543,6 +8553,20 @@ type CustomerShowing {
 type CustomerSavedProperty {
   id: ID!
   propertyId: ID!
+}
+
+type CustomerPayment {
+  id: ID!
+  token: String!
+  purpose: String!
+  status: String!
+  amountMinor: Int!
+  currency: String!
+  paidAt: String
+  requestedAt: String!
+  listingTitle: String!
+  listingSlug: String!
+  canPay: Boolean!
 }
 
 type CustomerInquiry {

@@ -160,6 +160,7 @@ model User {
   leadRoutingRules                      LeadRoutingRule[]              @relation("LeadRoutingRule_assignedAgent")
   customerShowings                      Showing[]                      @relation("Showing_customer")
   customerInquiries                     LeadActivity[]                 @relation("LeadActivity_customer")
+  customerPayments                      Payment[]                      @relation("Payment_customer")
   savedProperties                       SavedProperty[]                @relation("SavedProperty_user")
   practitionerLicenseAuthorities        PractitionerLicenseAuthority[] @relation("PractitionerLicenseAuthority_practitioner")
   verifiedPractitionerLicenses          PractitionerLicenseAuthority[] @relation("PractitionerLicenseAuthority_verifiedBy")
@@ -1338,6 +1339,8 @@ model Payment {
   leadId                  String?            @map("lead")
   deal                    Deal?              @relation("Payment_deal", fields: [dealId], references: [id])
   dealId                  String?            @map("deal")
+  customer                User?              @relation("Payment_customer", fields: [customerId], references: [id])
+  customerId              String?            @map("customer")
   createdAt               DateTime           @default(now())
   updatedAt               DateTime           @default(now()) @updatedAt
 
@@ -1346,6 +1349,7 @@ model Payment {
   @@index([propertyId])
   @@index([leadId])
   @@index([dealId])
+  @@index([customerId])
 }
 
 model PaymentWebhookReceipt {

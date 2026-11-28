@@ -81,6 +81,8 @@ export const Payment = list({
     property: relationship({ ref: 'Property.payments' }),
     lead: relationship({ ref: 'Lead.payments' }),
     deal: relationship({ ref: 'Deal.payments' }),
+    // The storefront account that started or opened this payment while signed in. Set only by the payment commands; email is never proof.
+    customer: relationship({ ref: 'User.customerPayments', access: { create: () => false, update: () => false } }),
     ...trackingFields,
   },
 });

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
 // Saved homes come first: finding a home again is the account's most common errand.
-const tabs: Array<[string, string]> = [['/account/saved', 'Saved homes'], ['/account', 'Showings'], ['/account/questions', 'Questions'], ['/account/profile', 'Profile']]
+const tabs: Array<[string, string]> = [['/account/saved', 'Saved homes'], ['/account', 'Showings'], ['/account/questions', 'Questions'], ['/account/payments', 'Payments'], ['/account/profile', 'Profile']]
 
 export function AccountTabs() {
   const pathname = usePathname() || ''

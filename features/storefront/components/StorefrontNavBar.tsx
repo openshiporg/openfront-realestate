@@ -120,6 +120,7 @@ export function StorefrontNavBar({ settings, sections = { neighborhoods: true, a
                   <Link href="/account" onClick={close}>My showings</Link>
                   <Link href="/account/saved" onClick={close}>Saved homes</Link>
                   <Link href="/account/questions" onClick={close}>Questions</Link>
+                  <Link href="/account/payments" onClick={close}>Payments</Link>
                   <Link href="/account/profile" onClick={close}>Profile</Link>
                   <form action={customerSignOut}><button type="submit" className="sf-mobile-nav__signout">Sign out</button></form>
                 </nav>

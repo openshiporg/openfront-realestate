@@ -48,7 +48,7 @@ import { createChecklistItemCommand, createCounterOfferCommand, createOfferComma
 import { recordListingEngagementAuthorityCommand, recordListingPublicationAuthorityCommand, recordPractitionerLicenseAuthorityCommand, recordRepresentationAuthorityCommand } from './authorityCommands'
 import { appendDocumentEvidenceEventCommand } from './documentEvidenceCommands'
 import { approveCommissionAllocationCommand, proposeCommissionAllocationCommand, recordCommissionReceiptCommand, reconcileCommissionLedgerCommand, reverseCommissionLedgerEntryCommand } from './commissionLedgerCommands'
-import { beginPaymentCheckout, paymentByToken, reconcilePaymentByToken, reconcilePaymentCommand, refundPaymentCommand, requestPaymentCommand, startApplicationFeeCheckout } from './payments'
+import { beginPaymentCheckout, customerPaymentHistory, paymentByToken, reconcilePaymentByToken, reconcilePaymentCommand, refundPaymentCommand, requestPaymentCommand, startApplicationFeeCheckout } from './payments'
 import { assignTransactionFileRetentionCommand, createTransactionExportManifestCommand, recordRetentionPolicyCommand, recordTransactionLegalHoldCommand } from './retentionCommands'
 import { notifyShowingChange } from '../lib/showingEmail'
 
@@ -316,6 +316,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
       input RealEstateCustomerInput { name: String! email: String! password: String! brokerageSlug: String! }
       type CustomerShowing { id: ID! status: String! showingType: String! scheduledStart: String! scheduledEnd: String listingTitle: String! listingSlug: String! requestedStart: String! }
       type CustomerSavedProperty { id: ID! propertyId: ID! }
+      type CustomerPayment { id: ID! token: String! purpose: String! status: String! amountMinor: Int! currency: String! paidAt: String requestedAt: String! listingTitle: String! listingSlug: String! canPay: Boolean! }
       type CustomerInquiry { id: ID! message: String! sentAt: String! listingTitle: String! listingSlug: String! status: String! }
 
       type PublicBrokerageIdentity {
@@ -560,6 +561,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         publicBrokerageIdentity(brokerageSlug: String): PublicBrokerageIdentityState!
         customerShowingHistory(brokerageSlug: String!, id: ID): [CustomerShowing!]!
         customerInquiryHistory(brokerageSlug: String!): [CustomerInquiry!]!
+        customerPaymentHistory(brokerageSlug: String!): [CustomerPayment!]!
         customerSavedProperties(brokerageSlug: String!): [CustomerSavedProperty!]!
         customerSavedHomes(brokerageSlug: String!): [PublicRealEstateListing!]!
         publicRealEstateListings(brokerageSlug: String!, filters: PublicRealEstateListingFilters, take: Int = 24, skip: Int = 0): [PublicRealEstateListing!]!
@@ -650,6 +652,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         publicBrokerageIdentity,
         customerShowingHistory,
         customerInquiryHistory,
+        customerPaymentHistory,
         customerSavedProperties,
         customerSavedHomes,
         publicRealEstateListings,

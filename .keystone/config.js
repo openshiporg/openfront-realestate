@@ -191,301 +191,18 @@ var init_stripe = __esm({
   }
 });
 
-// features/lib/currency-units.ts
-function currencyMinorUnitDigits(currencyCode = "USD") {
-  const code = currencyCode.trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(code)) throw new Error(`Invalid currency code: ${currencyCode}`);
-  try {
-    return new Intl.NumberFormat("en", { style: "currency", currency: code }).resolvedOptions().maximumFractionDigits ?? 2;
-  } catch {
-    throw new Error(`Unsupported currency code: ${currencyCode}`);
-  }
-}
-function currencyMinorUnitScale(currencyCode = "USD") {
-  return 10 ** currencyMinorUnitDigits(currencyCode);
-}
-function majorToMinorUnits(value, currencyCode = "USD") {
-  const parsed = typeof value === "string" ? Number.parseFloat(value) : value;
-  if (!Number.isFinite(parsed)) return 0;
-  return Math.round(parsed * currencyMinorUnitScale(currencyCode));
-}
-function minorToMajorUnits(value, currencyCode = "USD") {
-  const parsed = typeof value === "string" ? Number.parseFloat(value) : value;
-  if (!Number.isFinite(parsed)) return 0;
-  return parsed / currencyMinorUnitScale(currencyCode);
-}
-var init_currency_units = __esm({
-  "features/lib/currency-units.ts"() {
-    "use strict";
-  }
-});
-
-// features/integrations/payment/paypal.ts
-var paypal_exports = {};
-__export(paypal_exports, {
-  cancelPaymentFunction: () => cancelPaymentFunction2,
-  capturePaymentFunction: () => capturePaymentFunction2,
-  createPaymentFunction: () => createPaymentFunction2,
-  formatPayPalAmount: () => formatPayPalAmount,
-  generatePaymentLinkFunction: () => generatePaymentLinkFunction2,
-  getPaymentStatusFunction: () => getPaymentStatusFunction2,
-  handleWebhookFunction: () => handleWebhookFunction2,
-  normalizePayPalStatus: () => normalizePayPalStatus,
-  parsePayPalAmount: () => parsePayPalAmount,
-  refundPaymentFunction: () => refundPaymentFunction2
-});
-async function handleWebhookFunction2({ event, headers }) {
-  const webhookId = process.env.PAYPAL_WEBHOOK_ID;
-  if (!webhookId) {
-    throw new Error("PayPal webhook ID is not configured");
-  }
-  const accessToken = await getPayPalAccessToken();
-  const baseUrl = getPayPalBaseUrl();
-  const response = await fetch(
-    `${baseUrl}/v1/notifications/verify-webhook-signature`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`
-      },
-      body: JSON.stringify({
-        auth_algo: headers["paypal-auth-algo"],
-        cert_url: headers["paypal-cert-url"],
-        transmission_id: headers["paypal-transmission-id"],
-        transmission_sig: headers["paypal-transmission-sig"],
-        transmission_time: headers["paypal-transmission-time"],
-        webhook_id: webhookId,
-        webhook_event: event
-      })
-    }
-  );
-  const verification = await response.json();
-  const isValid = verification.verification_status === "SUCCESS";
-  if (!isValid) {
-    throw new Error("Invalid webhook signature");
-  }
-  return {
-    isValid: true,
-    event,
-    type: event.event_type,
-    resource: event.resource
-  };
-}
-async function createPaymentFunction2({ payment, amount, currency: currency2, idempotencyKey }) {
-  const accessToken = await getPayPalAccessToken();
-  const baseUrl = getPayPalBaseUrl();
-  const response = await fetch(`${baseUrl}/v2/checkout/orders`, {
-    method: "POST",
-    redirect: "error",
-    signal: AbortSignal.timeout(3e4),
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-      ...idempotencyKey ? { "PayPal-Request-Id": idempotencyKey } : {}
-    },
-    body: JSON.stringify({
-      intent: "CAPTURE",
-      purchase_units: [
-        {
-          amount: {
-            currency_code: currency2.toUpperCase(),
-            value: formatPayPalAmount(amount, currency2)
-          },
-          custom_id: payment?.id
-        }
-      ],
-      payment_source: { paypal: { experience_context: { return_url: payment?.successUrl, cancel_url: payment?.cancelUrl, user_action: "PAY_NOW" } } }
-    })
-  });
-  const orderResult = await response.json();
-  if (!response.ok || orderResult.error || !orderResult.id) {
-    throw new Error(`PayPal order creation failed: ${orderResult?.error?.message || orderResult?.message || response.status}`);
-  }
-  const approval = (orderResult.links || []).find((link) => ["payer-action", "approve"].includes(link.rel));
-  return {
-    id: orderResult.id,
-    orderId: orderResult.id,
-    url: approval?.href ?? null,
-    status: orderResult.status,
-    amount,
-    currency: currency2.toUpperCase()
-  };
-}
-async function capturePaymentFunction2({ paymentId, idempotencyKey }) {
-  const accessToken = await getPayPalAccessToken();
-  const baseUrl = getPayPalBaseUrl();
-  const response = await fetch(
-    `${baseUrl}/v2/checkout/orders/${paymentId}/capture`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-        "PayPal-Request-Id": idempotencyKey || `capture:${paymentId}`
-      }
-    }
-  );
-  const capture = await response.json();
-  if (capture.error) {
-    throw new Error(`PayPal capture failed: ${capture.error.message}`);
-  }
-  const capturedAmount = capture.purchase_units[0].payments.captures[0].amount;
-  return {
-    status: normalizePayPalStatus(capture.status),
-    amount: parsePayPalAmount(capturedAmount.value, capturedAmount.currency_code),
-    currencyCode: capturedAmount.currency_code.toUpperCase(),
-    data: capture
-  };
-}
-async function refundPaymentFunction2({ paymentId, amount, currency: currency2 = "USD", idempotencyKey, refundId }) {
-  const accessToken = await getPayPalAccessToken();
-  const baseUrl = getPayPalBaseUrl();
-  const response = await fetch(
-    refundId ? `${baseUrl}/v2/payments/refunds/${refundId}` : `${baseUrl}/v2/payments/captures/${paymentId}/refund`,
-    {
-      method: refundId ? "GET" : "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${accessToken}`,
-        ...idempotencyKey ? { "PayPal-Request-Id": idempotencyKey } : {}
-      },
-      body: refundId ? void 0 : JSON.stringify({
-        amount: {
-          value: formatPayPalAmount(amount, currency2),
-          currency_code: currency2.toUpperCase()
-        }
-      })
-    }
-  );
-  const refund = await response.json();
-  if (refund.error) {
-    throw new Error(`PayPal refund failed: ${refund.error.message}`);
-  }
-  return {
-    id: refund.id,
-    refundId: refund.id,
-    status: refund.status,
-    amount: parsePayPalAmount(refund.amount.value, refund.amount.currency_code),
-    data: refund
-  };
-}
-async function getPaymentStatusFunction2({ paymentId }) {
-  const accessToken = await getPayPalAccessToken();
-  const baseUrl = getPayPalBaseUrl();
-  const response = await fetch(`${baseUrl}/v2/checkout/orders/${paymentId}`, {
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`
-    }
-  });
-  const orderResult = await response.json();
-  if (orderResult.error) {
-    throw new Error(`PayPal status check failed: ${orderResult.error.message}`);
-  }
-  const purchaseUnits = orderResult.purchase_units || [];
-  const orderAmount = purchaseUnits[0]?.amount;
-  if (!orderAmount?.currency_code || orderAmount.value == null) throw new Error("PayPal order is missing its quoted amount or currency");
-  const captures = purchaseUnits.flatMap((unit) => unit.payments?.captures || []);
-  const currencies = [orderAmount.currency_code, ...captures.map((capture) => capture.amount?.currency_code)].filter(Boolean).map((currency2) => currency2.toUpperCase());
-  if (new Set(currencies).size !== 1) throw new Error("PayPal order and capture currencies do not match");
-  const status = normalizePayPalStatus(orderResult.status);
-  const capturedAmount = captures.reduce((sum, capture) => {
-    if (capture.amount?.value == null) throw new Error("PayPal capture is missing its amount");
-    return sum + parsePayPalAmount(capture.amount.value, capture.amount.currency_code);
-  }, 0);
-  const refundsComplete = status === "requires_capture" ? captures.length === 0 : status === "succeeded" && captures.length > 0 && captures.every((capture) => capture.status === "COMPLETED");
-  return {
-    status,
-    amount: status === "succeeded" ? capturedAmount : parsePayPalAmount(orderAmount.value, orderAmount.currency_code),
-    currencyCode: currencies[0],
-    refunds: [],
-    refundsComplete,
-    data: orderResult
-  };
-}
-async function generatePaymentLinkFunction2({ paymentId }) {
-  return `https://www.paypal.com/activity/payment/${paymentId}`;
-}
-async function cancelPaymentFunction2({ paymentId }) {
-  const current = await getPaymentStatusFunction2({ paymentId });
-  if (["CREATED", "PAYER_ACTION_REQUIRED"].includes(current.data?.status)) return { status: "abandoned" };
-  return { status: current.status };
-}
-var getPayPalBaseUrl, formatPayPalAmount, parsePayPalAmount, normalizePayPalStatus, getPayPalAccessToken;
-var init_paypal = __esm({
-  "features/integrations/payment/paypal.ts"() {
-    "use strict";
-    init_currency_units();
-    getPayPalBaseUrl = () => {
-      const isSandbox = process.env.NEXT_PUBLIC_PAYPAL_SANDBOX !== "false";
-      return isSandbox ? "https://api-m.sandbox.paypal.com" : "https://api-m.paypal.com";
-    };
-    formatPayPalAmount = (amount, currency2) => {
-      const digits = currencyMinorUnitDigits(currency2);
-      return minorToMajorUnits(amount, currency2).toFixed(digits);
-    };
-    parsePayPalAmount = (value, currency2) => {
-      const normalized = String(value).trim();
-      if (!/^\d+(?:\.\d+)?$/.test(normalized)) throw new Error("PayPal returned an invalid decimal amount");
-      const digits = currencyMinorUnitDigits(currency2);
-      const fraction = normalized.split(".")[1] || "";
-      if (fraction.length > digits && /[1-9]/.test(fraction.slice(digits))) {
-        throw new Error("PayPal amount precision exceeds the currency minor unit");
-      }
-      const amount = majorToMinorUnits(normalized, currency2);
-      if (!Number.isSafeInteger(amount)) throw new Error("PayPal amount exceeds the supported safe range");
-      return amount;
-    };
-    normalizePayPalStatus = (status) => {
-      switch ((status || "").toUpperCase()) {
-        case "COMPLETED":
-          return "succeeded";
-        case "APPROVED":
-          return "requires_capture";
-        case "VOIDED":
-          return "canceled";
-        default:
-          return "pending";
-      }
-    };
-    getPayPalAccessToken = async () => {
-      const clientId = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || process.env.PAYPAL_CLIENT_ID;
-      const clientSecret = process.env.PAYPAL_CLIENT_SECRET;
-      if (!clientId || !clientSecret) {
-        throw new Error("PayPal credentials not configured");
-      }
-      const baseUrl = getPayPalBaseUrl();
-      const response = await fetch(`${baseUrl}/v1/oauth2/token`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Accept-Language": "en_US",
-          Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`
-        },
-        body: "grant_type=client_credentials"
-      });
-      const { access_token } = await response.json();
-      if (!access_token) {
-        throw new Error("Failed to get PayPal access token");
-      }
-      return access_token;
-    };
-  }
-});
-
 // features/integrations/payment/manual.ts
 var manual_exports = {};
 __export(manual_exports, {
-  cancelPaymentFunction: () => cancelPaymentFunction3,
-  capturePaymentFunction: () => capturePaymentFunction3,
-  createPaymentFunction: () => createPaymentFunction3,
-  generatePaymentLinkFunction: () => generatePaymentLinkFunction3,
-  getPaymentStatusFunction: () => getPaymentStatusFunction3,
-  handleWebhookFunction: () => handleWebhookFunction3,
-  refundPaymentFunction: () => refundPaymentFunction3
+  cancelPaymentFunction: () => cancelPaymentFunction2,
+  capturePaymentFunction: () => capturePaymentFunction2,
+  createPaymentFunction: () => createPaymentFunction2,
+  generatePaymentLinkFunction: () => generatePaymentLinkFunction2,
+  getPaymentStatusFunction: () => getPaymentStatusFunction2,
+  handleWebhookFunction: () => handleWebhookFunction2,
+  refundPaymentFunction: () => refundPaymentFunction2
 });
-async function createPaymentFunction3({ payment, amount, currency: currency2 }) {
+async function createPaymentFunction2({ payment, amount, currency: currency2 }) {
   return {
     id: `manual_${payment?.id || "payment"}`,
     status: "pending",
@@ -494,22 +211,22 @@ async function createPaymentFunction3({ payment, amount, currency: currency2 }) 
     currency: currency2.toUpperCase()
   };
 }
-async function capturePaymentFunction3({ paymentId, amount }) {
+async function capturePaymentFunction2({ paymentId, amount }) {
   return { id: paymentId, status: "succeeded", amount, currency: void 0 };
 }
-async function refundPaymentFunction3({ paymentId, amount }) {
+async function refundPaymentFunction2({ paymentId, amount }) {
   return { id: `refund_${paymentId}`, status: "succeeded", amount };
 }
-async function getPaymentStatusFunction3({ paymentId }) {
+async function getPaymentStatusFunction2({ paymentId }) {
   return { id: paymentId, status: "pending", amount: void 0, currency: void 0 };
 }
-async function generatePaymentLinkFunction3() {
+async function generatePaymentLinkFunction2() {
   return null;
 }
-async function handleWebhookFunction3() {
+async function handleWebhookFunction2() {
   throw new Error("Manual payments do not receive webhooks");
 }
-async function cancelPaymentFunction3() {
+async function cancelPaymentFunction2() {
   return { status: "canceled" };
 }
 var init_manual = __esm({
@@ -737,6 +454,15 @@ var rules = {
     if (!session?.data.role?.canManageShowings) return false;
     if (session.data.role.canManagePeople) return brokerageOwnedFilter(session);
     return brokerageAndAssignment(session, { assignedAgent: { id: { equals: session.itemId } } });
+  },
+  /** Managers see every payment in the brokerage; an agent sees only payments on their own leads and deals. */
+  canReadPayments: ({ session }) => {
+    if (!session) return false;
+    if (session.data.role?.canManagePeople) return brokerageOwnedFilter(session);
+    return brokerageAndAssignment(session, { OR: [
+      { lead: { assignedAgent: { id: { equals: session.itemId } } } },
+      { deal: { assignedAgent: { id: { equals: session.itemId } } } }
+    ] });
   },
   canReadDeals: ({ session }) => {
     if (!session?.data.role?.canManageDeals) return false;
@@ -1489,6 +1215,7 @@ function createTenantOwnedHooks(config3) {
       for (const field of config3.users || []) {
         const id = relationshipId(relationshipData, field);
         if (!id) continue;
+        if (operation === "update" && !relationshipId(inputData, field) && !relationshipId(resolvedData, field)) continue;
         const brokerageIds = await relatedBrokerageIds(context, "User", id, config3.allowCustomers);
         if (!brokerageIds.includes(brokerageId)) {
           addValidationError(`${config3.listKey} ${field} must have an active membership in the brokerage.`);
@@ -2578,6 +2305,7 @@ var User = (0, import_core17.list)({
     leadRoutingRules: (0, import_fields19.relationship)({ ref: "LeadRoutingRule.assignedAgent", many: true, access: { create: import_access20.denyAll, update: import_access20.denyAll } }),
     customerShowings: (0, import_fields19.relationship)({ ref: "Showing.customer", many: true, access: { create: import_access20.denyAll, update: import_access20.denyAll } }),
     customerInquiries: (0, import_fields19.relationship)({ ref: "LeadActivity.customer", many: true, access: { create: import_access20.denyAll, update: import_access20.denyAll } }),
+    customerPayments: (0, import_fields19.relationship)({ ref: "Payment.customer", many: true, access: { create: import_access20.denyAll, update: import_access20.denyAll } }),
     savedProperties: (0, import_fields19.relationship)({ ref: "SavedProperty.user", many: true, access: { create: import_access20.denyAll, update: import_access20.denyAll } }),
     practitionerLicenseAuthorities: (0, import_fields19.relationship)({ ref: "PractitionerLicenseAuthority.practitioner", many: true, access: { create: import_access20.denyAll, update: import_access20.denyAll } }),
     verifiedPractitionerLicenses: (0, import_fields19.relationship)({ ref: "PractitionerLicenseAuthority.verifiedBy", many: true, access: { create: import_access20.denyAll, update: import_access20.denyAll } }),
@@ -2852,6 +2580,80 @@ var Property = (0, import_core19.list)({
 // features/keystone/models/Lead.ts
 var import_core20 = require("@keystone-6/core");
 var import_fields22 = require("@keystone-6/core/fields");
+
+// features/keystone/mutations/leadCapture.ts
+function normalizeLeadEmail(value) {
+  return String(value || "").trim().toLowerCase();
+}
+function normalizeLeadPhone(value) {
+  const digits = String(value || "").replace(/\D/g, "");
+  const national = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  return national.length >= 7 ? national : "";
+}
+function leadIdentityKey(email, phone) {
+  const normalizedEmail = normalizeLeadEmail(email);
+  if (normalizedEmail) return `email:${normalizedEmail}`;
+  const normalizedPhone = normalizeLeadPhone(phone);
+  return normalizedPhone ? `phone:${normalizedPhone}` : null;
+}
+async function capturePublicLead(context, input) {
+  const identityKey = leadIdentityKey(input.email, input.phone);
+  if (!identityKey) throw new Error("A valid lead email or phone number is required.");
+  const sudo = context.sudo();
+  await sudo.prisma.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", `public-lead:${input.propertyId}:${identityKey}`);
+  const existing = await sudo.query.Lead.findMany({
+    where: {
+      identityKey: { equals: identityKey },
+      property: { id: { equals: input.propertyId } },
+      status: { notIn: ["closed", "lost"] }
+    },
+    orderBy: [{ createdAt: "asc" }],
+    take: 1,
+    query: "id status assignedAgent { id }"
+  });
+  if (existing[0]) return { lead: existing[0], reused: true, identityKey };
+  const lead = await sudo.query.Lead.createOne({
+    data: {
+      identityKey,
+      name: input.name,
+      email: normalizeLeadEmail(input.email),
+      phone: String(input.phone || "").trim(),
+      intent: input.intent,
+      source: input.source,
+      status: input.status,
+      message: input.message,
+      property: { connect: { id: input.propertyId } },
+      ...input.assignedAgentId ? { assignedAgent: { connect: { id: input.assignedAgentId } } } : {}
+    },
+    query: "id status assignedAgent { id }"
+  });
+  return { lead, reused: false, identityKey };
+}
+async function firstActiveBrokerageAgent(context, brokerageId, candidates) {
+  const ids = [...new Set(candidates.filter((id) => Boolean(id)))];
+  if (!ids.length) return null;
+  const memberships = await context.sudo().query.BrokerageMembership.findMany({
+    where: { user: { id: { in: ids } }, brokerage: { id: { equals: brokerageId }, status: { equals: "active" } }, status: { equals: "active" } },
+    take: ids.length * 2,
+    query: "user { id }"
+  });
+  const members = new Set(memberships.map((membership) => membership.user?.id).filter(Boolean));
+  return ids.find((id) => members.has(id)) || null;
+}
+
+// features/keystone/models/Lead.ts
+function withLeadIdentity(hooks) {
+  const inner = hooks.resolveInput;
+  return {
+    ...hooks,
+    async resolveInput(args) {
+      const resolved = inner ? await inner.call(hooks, args) : args.resolvedData;
+      if (args.operation !== "update" || !("email" in (args.inputData || {}) || "phone" in (args.inputData || {}))) return resolved;
+      const key = leadIdentityKey("email" in args.inputData ? args.inputData.email : args.item?.email, "phone" in args.inputData ? args.inputData.phone : args.item?.phone);
+      return key ? { ...resolved, identityKey: key } : resolved;
+    }
+  };
+}
 var Lead = (0, import_core20.list)({
   access: {
     operation: {
@@ -2866,13 +2668,13 @@ var Lead = (0, import_core20.list)({
     },
     item: { create: canCreateInActiveBrokerage, update: canMoveToActiveBrokerage }
   },
-  hooks: withRecordInvariants(createTenantOwnedHooks({
+  hooks: withLeadIdentity(withRecordInvariants(createTenantOwnedHooks({
     listKey: "Lead",
     parents: { property: "Property" },
     users: ["assignedAgent"],
     teams: ["assignedTeam"],
     protectDelete: true
-  }), [moneyOrder("budgetMin", "budgetMax", "The minimum budget cannot be more than the maximum budget.")]),
+  }), [moneyOrder("budgetMin", "budgetMax", "The minimum budget cannot be more than the maximum budget.")])),
   ui: {
     hideDelete: true,
     hideCreate: (args) => !permissions.canManageBrokerageTasks(args),
@@ -4178,8 +3980,13 @@ var RepresentationAuthority = (0, import_core39.list)({
     effectiveFrom: (0, import_fields41.timestamp)({ validation: { isRequired: true } }),
     effectiveThrough: (0, import_fields41.timestamp)({ validation: { isRequired: true } }),
     scopeSummary: (0, import_fields41.text)({ validation: { isRequired: true }, ui: { displayMode: "textarea" } }),
+    // What the client agreed to pay, in the agreement's own words (required on buyer agreements since the 2024 NAR settlement).
+    compensationSummary: (0, import_fields41.text)({ ui: { displayMode: "textarea" } }),
+    // The signed agreement itself, when staff upload it. documentSha256 is the checksum of this file,
+    // or, without a file, of the recorded terms.
+    signedAgreement: (0, import_fields41.file)({ storage: "agreement_files" }),
     documentSha256: (0, import_fields41.text)({ validation: { isRequired: true } }),
-    disclosureVersion: (0, import_fields41.text)({ validation: { isRequired: true } }),
+    disclosureVersion: (0, import_fields41.text)(),
     consentRecordedAt: (0, import_fields41.timestamp)({ validation: { isRequired: true } }),
     supersedes: (0, import_fields41.relationship)({ ref: "RepresentationAuthority.supersededBy" }),
     supersededBy: (0, import_fields41.relationship)({ ref: "RepresentationAuthority.supersedes", many: true }),
@@ -4451,7 +4258,7 @@ var import_core44 = require("@keystone-6/core");
 var import_fields46 = require("@keystone-6/core/fields");
 var adapterField = (description) => (0, import_fields46.text)({
   validation: { isRequired: true },
-  ui: { description, hideCreate: (args) => !permissions.canManageBrokerageSettings(args) }
+  ui: { description }
 });
 var PaymentProvider = (0, import_core44.list)({
   access: {
@@ -4468,7 +4275,7 @@ var PaymentProvider = (0, import_core44.list)({
     item: { create: canCreateInActiveBrokerage, update: canMoveToActiveBrokerage }
   },
   hooks: createTenantOwnedHooks({ listKey: "PaymentProvider", protectDelete: true }),
-  ui: { hideDelete: true, listView: { initialColumns: ["name", "code", "isInstalled"] } },
+  ui: { hideCreate: (args) => !permissions.canManageBrokerageSettings(args), hideDelete: true, listView: { initialColumns: ["name", "code", "isInstalled"] } },
   fields: {
     brokerage: (0, import_fields46.relationship)({ ref: "Brokerage.paymentProviders", access: { update: () => false } }),
     name: (0, import_fields46.text)({ validation: { isRequired: true } }),
@@ -4484,9 +4291,20 @@ var PaymentProvider = (0, import_core44.list)({
     }),
     isInstalled: (0, import_fields46.checkbox)({ defaultValue: true }),
     // Secrets are write-only through the API: staff can set them, nothing can read them back.
-    credentials: (0, import_fields46.json)({ defaultValue: {}, access: { read: () => false } }),
+    credentials: (0, import_fields46.json)({
+      defaultValue: {},
+      access: { read: () => false },
+      hooks: {
+        // Saving one secret keeps the others: credentials cannot be read back, so a partial save must merge.
+        resolveInput: ({ operation, resolvedData, item }) => {
+          const next = resolvedData.credentials;
+          const plain = (value) => value && typeof value === "object" && !Array.isArray(value);
+          return operation === "update" && plain(next) && plain(item?.credentials) ? { ...item.credentials, ...next } : next;
+        }
+      }
+    }),
     metadata: (0, import_fields46.json)({ defaultValue: {} }),
-    createPaymentFunction: adapterField("Adapter key (stripe, paypal, manual) or an https:// URL that creates payments"),
+    createPaymentFunction: adapterField("Adapter key (stripe, manual) or an https:// URL that creates payments"),
     capturePaymentFunction: adapterField("Adapter key or https:// URL that captures payments"),
     refundPaymentFunction: adapterField("Adapter key or https:// URL that refunds payments"),
     getPaymentStatusFunction: adapterField("Adapter key or https:// URL that checks payment status"),
@@ -4508,7 +4326,7 @@ var Payment = (0, import_core45.list)({
       update: () => false,
       delete: () => false
     },
-    filter: { query: rules.canAccessBrokerageRecords }
+    filter: { query: rules.canReadPayments }
   },
   hooks: createTenantOwnedHooks({
     listKey: "Payment",
@@ -4571,6 +4389,8 @@ var Payment = (0, import_core45.list)({
     property: (0, import_fields47.relationship)({ ref: "Property.payments" }),
     lead: (0, import_fields47.relationship)({ ref: "Lead.payments" }),
     deal: (0, import_fields47.relationship)({ ref: "Deal.payments" }),
+    // The storefront account that started or opened this payment while signed in. Set only by the payment commands; email is never proof.
+    customer: (0, import_fields47.relationship)({ ref: "User.customerPayments", access: { create: () => false, update: () => false } }),
     ...trackingFields
   }
 });
@@ -4634,9 +4454,69 @@ var models = {
   Payment,
   PaymentWebhookReceipt
 };
+function operationQuery(listKey) {
+  const access = models[listKey]?.access;
+  const operation = typeof access === "function" ? access : access?.operation;
+  const query = typeof operation === "function" ? operation : operation?.query;
+  return typeof query === "function" ? query : () => query !== false;
+}
+function rowFilterIsBrokerageWide(listKey, args) {
+  const access = models[listKey]?.access;
+  const filter = typeof access === "function" ? void 0 : access?.filter;
+  const query = typeof filter === "function" ? void 0 : filter?.query;
+  if (query === void 0 || query === true) return true;
+  const result = typeof query === "function" ? query({ ...args, operation: "query", listKey }) : query;
+  if (result === true) return true;
+  if (!result || typeof result !== "object") return false;
+  const keys = Object.keys(result);
+  return keys.length === 1 && (keys[0] === "brokerage" || keys[0] === "id" && listKey === "Brokerage");
+}
+function pinsFieldToSession(rule, fieldKey, itemId) {
+  if (!rule || typeof rule !== "object") return false;
+  const where = rule;
+  if (where[fieldKey]?.id?.equals === itemId) return true;
+  return Array.isArray(where.AND) && where.AND.some((part) => pinsFieldToSession(part, fieldKey, itemId));
+}
+function userFilterIsSafe(args) {
+  const session = args.session;
+  if (!session?.itemId) return false;
+  if (session.data?.role?.canSeeOtherPeople && session.data?.role?.canManagePeople) return true;
+  const access = models[args.listKey]?.access;
+  const filter = typeof access === "function" ? void 0 : access?.filter;
+  const query = typeof filter === "function" ? void 0 : filter?.query;
+  const rule = typeof query === "function" ? query({ ...args, operation: "query" }) : query;
+  return pinsFieldToSession(rule, args.fieldKey, session.itemId);
+}
+function readGatedFilters(field) {
+  return (meta) => {
+    const config3 = field(meta);
+    const access = config3.access;
+    const read = typeof access === "function" ? access : access?.read;
+    const target = config3.dbField?.kind === "relation" ? String(config3.dbField.list) : null;
+    if (config3.dbField?.kind === "scalar" && config3.dbField.scalar === "Json" && config3.isFilterable === void 0) {
+      return { ...config3, isFilterable: false };
+    }
+    if (!target && read === void 0) return config3;
+    const allowed = (args) => {
+      try {
+        if (read !== void 0 && !(typeof read === "function" ? read({ ...args, operation: "query" }) : read)) return false;
+        if (!target) return true;
+        if (!operationQuery(target)({ ...args, operation: "query", listKey: target })) return false;
+        return rowFilterIsBrokerageWide(target, args) || target === "User" && userFilterIsSafe(args);
+      } catch {
+        return false;
+      }
+    };
+    return {
+      ...config3,
+      ...config3.isFilterable === void 0 ? { isFilterable: allowed } : {},
+      ...config3.isOrderable === void 0 && !target ? { isOrderable: allowed } : {}
+    };
+  };
+}
 for (const model of Object.values(models)) {
   const fields = model.fields;
-  for (const key of Object.keys(fields)) fields[key] = staticFieldUi(fields[key]);
+  for (const key of Object.keys(fields)) fields[key] = staticFieldUi(readGatedFilters(fields[key]));
 }
 
 // features/keystone/index.ts
@@ -4776,7 +4656,7 @@ async function requirePractitionerLicense(context, input) {
   const latest = rows[0];
   const evaluatedAt = input.at || /* @__PURE__ */ new Date();
   if (!latest || latest.status !== "verified_active" || !authorityIsEffective(latest, evaluatedAt) || !latest.verifiedAt || new Date(latest.verifiedAt) > evaluatedAt || !latest.verificationSource) {
-    throw new ListingAuthorityDeniedError("A current verified practitioner license is required for this jurisdictional action.");
+    throw new ListingAuthorityDeniedError("Step needed: add a current, verified agent license for this state, then try again.");
   }
   return latest;
 }
@@ -4817,7 +4697,8 @@ async function requireRepresentationAuthority(context, input) {
       practitioner: { id: { equals: input.practitionerId } },
       jurisdictionCode: { equals: input.jurisdictionCode.toUpperCase() },
       side: { equals: input.side },
-      ...input.propertyId ? { property: { id: { equals: input.propertyId } } } : {}
+      // A listing-specific agreement, or one that covers an area (no single listing).
+      ...input.propertyId ? { OR: [{ property: { id: { equals: input.propertyId } } }, { property: null }] } : {}
     },
     orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
     take: 1,
@@ -4826,7 +4707,7 @@ async function requireRepresentationAuthority(context, input) {
   const authority = rows[0];
   const permittedRelationship = input.allowCustomerAssistance ? ["exclusive_agency", "nonexclusive_agency", "transaction_brokerage", "customer_assistance"].includes(authority?.relationshipType) : ["exclusive_agency", "nonexclusive_agency", "transaction_brokerage"].includes(authority?.relationshipType);
   if (!authority || authority.status !== "executed" || !authorityIsEffective(authority, input.at) || !permittedRelationship || !isSha256(authority.documentSha256) || !authority.consentRecordedAt || input.dealId && authority.deal?.id && authority.deal.id !== input.dealId) {
-    throw new Error("An effective jurisdiction-specific representation authority is required for this action.");
+    throw new Error("Step needed: add a signed buyer agreement for this client (parties, compensation, term and homes covered, or the signed PDF), then confirm again.");
   }
   return authority;
 }
@@ -5386,13 +5267,14 @@ function tenantIdentity(value, brokerageId) {
 function sameShowingIdentity(value, header) {
   return record(value) && value.id === header.id && tenantIdentity(value, header.brokerage.id) && tenantIdentity(value.lead, header.brokerage.id) && value.lead.id === header.lead.id && tenantIdentity(value.property, header.brokerage.id) && value.property.id === header.property.id && (value.assignedAgent === null ? header.assignedAgent === null : record(value.assignedAgent) && value.assignedAgent.id === header.assignedAgent?.id);
 }
-async function activeShowingAgent(context, agentId, brokerageId) {
+async function activeShowingAgent(context, agentId, brokerageId, anyMembershipStatus = false) {
   if (agentId === null) return true;
   if (!identifier(agentId)) return false;
+  const statusFilter = anyMembershipStatus ? "" : "status: { equals: active }, ";
   const user = await context.sudo().query.User.findOne({ where: { id: agentId }, query: `id
-    brokerageMemberships(where: { status: { equals: active }, brokerage: { id: { equals: ${JSON.stringify(brokerageId)} }, status: { equals: active } } }, take: 1) { status brokerage { id status } }` });
+    brokerageMemberships(where: { ${statusFilter}brokerage: { id: { equals: ${JSON.stringify(brokerageId)} }, status: { equals: active } } }, take: 1) { status brokerage { id status } }` });
   if (user?.id !== agentId || !Array.isArray(user.brokerageMemberships) || user.brokerageMemberships.length > 1) return false;
-  return user.brokerageMemberships.some((membership) => record(membership) && membership.status === "active" && record(membership.brokerage) && membership.brokerage.id === brokerageId && membership.brokerage.status === "active");
+  return user.brokerageMemberships.some((membership) => record(membership) && (anyMembershipStatus || membership.status === "active") && record(membership.brokerage) && membership.brokerage.id === brokerageId && membership.brokerage.status === "active");
 }
 async function scopedShowingIdentity(context, id, purpose = "showing") {
   const session = context.session;
@@ -5402,7 +5284,7 @@ async function scopedShowingIdentity(context, id, purpose = "showing") {
   if (!record(item) || item.id !== id || !tenantIdentity(item, brokerageId) || !tenantIdentity(item.lead, brokerageId) || !tenantIdentity(item.property, brokerageId) || !(item.assignedAgent === null || record(item.assignedAgent) && identifier(item.assignedAgent.id))) return null;
   const header = item;
   if (purpose === "showing" && !session.data.role.canManagePeople && header.assignedAgent?.id !== session.itemId) return null;
-  if (!await activeShowingAgent(context, header.assignedAgent?.id || null, brokerageId)) return null;
+  if (!await activeShowingAgent(context, header.assignedAgent?.id || null, brokerageId, Boolean(session.data.role.canManagePeople))) return null;
   return header;
 }
 async function scopedSchedulingIdentity(context, leadId, propertyId, requireCurrentInterest = true) {
@@ -5617,66 +5499,6 @@ async function platformShowingDetail(_root, { id, before }, context) {
       nextHistoryCursor: rows.length > 50 ? rows[49].id : null
     };
   }, { timeout: 3e4 });
-}
-
-// features/keystone/mutations/leadCapture.ts
-function normalizeLeadEmail(value) {
-  return String(value || "").trim().toLowerCase();
-}
-function normalizeLeadPhone(value) {
-  const digits = String(value || "").replace(/\D/g, "");
-  const national = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
-  return national.length >= 7 ? national : "";
-}
-function leadIdentityKey(email, phone) {
-  const normalizedEmail = normalizeLeadEmail(email);
-  if (normalizedEmail) return `email:${normalizedEmail}`;
-  const normalizedPhone = normalizeLeadPhone(phone);
-  return normalizedPhone ? `phone:${normalizedPhone}` : null;
-}
-async function capturePublicLead(context, input) {
-  const identityKey = leadIdentityKey(input.email, input.phone);
-  if (!identityKey) throw new Error("A valid lead email or phone number is required.");
-  const sudo = context.sudo();
-  await sudo.prisma.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", `public-lead:${input.propertyId}:${identityKey}`);
-  const existing = await sudo.query.Lead.findMany({
-    where: {
-      identityKey: { equals: identityKey },
-      property: { id: { equals: input.propertyId } },
-      status: { notIn: ["closed", "lost"] }
-    },
-    orderBy: [{ createdAt: "asc" }],
-    take: 1,
-    query: "id status assignedAgent { id }"
-  });
-  if (existing[0]) return { lead: existing[0], reused: true, identityKey };
-  const lead = await sudo.query.Lead.createOne({
-    data: {
-      identityKey,
-      name: input.name,
-      email: normalizeLeadEmail(input.email),
-      phone: String(input.phone || "").trim(),
-      intent: input.intent,
-      source: input.source,
-      status: input.status,
-      message: input.message,
-      property: { connect: { id: input.propertyId } },
-      ...input.assignedAgentId ? { assignedAgent: { connect: { id: input.assignedAgentId } } } : {}
-    },
-    query: "id status assignedAgent { id }"
-  });
-  return { lead, reused: false, identityKey };
-}
-async function firstActiveBrokerageAgent(context, brokerageId, candidates) {
-  const ids = [...new Set(candidates.filter((id) => Boolean(id)))];
-  if (!ids.length) return null;
-  const memberships = await context.sudo().query.BrokerageMembership.findMany({
-    where: { user: { id: { in: ids } }, brokerage: { id: { equals: brokerageId }, status: { equals: "active" } }, status: { equals: "active" } },
-    take: ids.length * 2,
-    query: "user { id }"
-  });
-  const members = new Set(memberships.map((membership) => membership.user?.id).filter(Boolean));
-  return ids.find((id) => members.has(id)) || null;
 }
 
 // features/keystone/mutations/requestPropertyShowing.ts
@@ -8064,14 +7886,14 @@ async function applySeedCovers(context, covers, propertySlugs, target, { upload 
       result.skipped += 1;
       continue;
     }
-    const file = import_node_path.default.join(COVER_PHOTO_DIR, import_node_path.default.basename(cover.photo));
-    if (!(0, import_node_fs.existsSync)(file)) {
+    const file2 = import_node_path.default.join(COVER_PHOTO_DIR, import_node_path.default.basename(cover.photo));
+    if (!(0, import_node_fs.existsSync)(file2)) {
       result.missing.push(cover.key);
       continue;
     }
     try {
       await media.createOne({
-        data: { property: { connect: { id: property.id } }, title: cover.title, altText: cover.altText, mediaType: "photo", isHero: true, sortOrder: 0, image: { upload: upload(file) } },
+        data: { property: { connect: { id: property.id } }, title: cover.title, altText: cover.altText, mediaType: "photo", isHero: true, sortOrder: 0, image: { upload: upload(file2) } },
         query: "id"
       });
       result.created += 1;
@@ -9329,6 +9151,85 @@ async function submitListingInquiry(root, { data }, context) {
     };
   }, { timeout: 3e4 });
 }
+async function submitSellerInquiry(_root, { data }, context) {
+  const brokerageSlug = clean4(data.brokerageSlug).toLowerCase();
+  const name = clean4(data.name), email = clean4(data.email).toLowerCase(), phone = clean4(data.phone);
+  const address = clean4(data.address), timeline = clean4(data.timeline), message = clean4(data.message);
+  if (brokerageSlug.length > 80 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(brokerageSlug)) return { ok: false, message: "We could not send your request. Please try again.", leadId: null };
+  if (!name || name.length > 120 || !address || address.length > 300 || timeline.length > 200 || message.length > 5e3 || !validContact2(email, phone)) {
+    return { ok: false, message: "Add your name, the home's address, and an email or phone number.", leadId: null };
+  }
+  const brokerages = await context.sudo().query.Brokerage.findMany({ where: { slug: { equals: brokerageSlug }, status: { equals: "active" } }, take: 1, query: "id" });
+  const brokerageId = brokerages[0]?.id;
+  if (!brokerageId) return { ok: false, message: "We could not send your request. Please try again.", leadId: null };
+  return context.transaction(async (scoped) => {
+    await lockBrokerageCommand(scoped, brokerageId);
+    const sudo = scoped.sudo();
+    const identityKey = leadIdentityKey(email, phone);
+    const recent = await sudo.query.LeadActivity.findMany({
+      where: { lead: { identityKey: { equals: identityKey }, brokerage: { id: { equals: brokerageId } } }, activityType: { equals: "inquiry" }, occurredAt: { gte: new Date(Date.now() - 60 * 6e4).toISOString() } },
+      take: 5,
+      query: "id"
+    });
+    if (recent.length >= 5) return { ok: false, message: "Unable to accept this request. Please contact the brokerage directly.", leadId: null };
+    const rules2 = await sudo.query.LeadRoutingRule.findMany({
+      where: { status: { equals: "active" }, brokerage: { id: { equals: brokerageId } } },
+      orderBy: [{ priority: "asc" }],
+      take: 50,
+      query: "id intent source isFallback assignedAgent { id }"
+    });
+    const sellRule = rules2.find((rule) => rule.assignedAgent?.id && rule.intent === "sell" && (!rule.source || rule.source === "any" || rule.source === "website"));
+    const fallback = rules2.find((rule) => rule.isFallback && rule.assignedAgent?.id);
+    const assignedAgentId = await firstActiveBrokerageAgent(scoped, brokerageId, [sellRule?.assignedAgent?.id, fallback?.assignedAgent?.id]);
+    const body = [`Home to sell: ${address}`, timeline ? `Timeline: ${timeline}` : "", message].filter(Boolean).join("\n\n");
+    const existing = await sudo.query.Lead.findMany({
+      where: { identityKey: { equals: identityKey }, brokerage: { id: { equals: brokerageId } }, property: null, intent: { equals: "sell" }, status: { notIn: ["closed", "lost"] } },
+      take: 1,
+      query: "id"
+    });
+    const lead = existing[0] || await sudo.query.Lead.createOne({
+      data: {
+        identityKey,
+        name,
+        email,
+        phone,
+        intent: "sell",
+        source: "website",
+        status: "new",
+        message: body,
+        preferredLocation: address,
+        timeline,
+        brokerage: { connect: { id: brokerageId } },
+        ...assignedAgentId ? { assignedAgent: { connect: { id: assignedAgentId } } } : {}
+      },
+      query: "id"
+    });
+    const activity = await sudo.query.LeadActivity.createOne({
+      data: {
+        lead: { connect: { id: lead.id } },
+        activityType: "inquiry",
+        direction: "inbound",
+        channel: "website",
+        subject: existing[0] ? "Repeat request to list a home" : "Request to list a home",
+        body,
+        occurredAt: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      query: "id"
+    });
+    await enqueueDomainEvent(sudo, {
+      eventKey: `public-seller-inquiry:${activity.id}`,
+      eventType: "lead.inquiry_captured",
+      brokerageId,
+      aggregateType: "lead",
+      aggregateId: lead.id,
+      action: "capture_seller_inquiry",
+      request: { intent: "sell", identityKey },
+      before: null,
+      after: { leadId: lead.id, activityId: activity.id, reused: Boolean(existing[0]) }
+    });
+    return { ok: true, message: "Request sent. An agent will contact you about pricing and listing your home.", leadId: null };
+  }, { timeout: 3e4 });
+}
 
 // features/keystone/lib/showingReschedule.ts
 var RESCHEDULABLE_SHOWING_STATUSES = ["requested", "scheduled"];
@@ -9440,6 +9341,10 @@ async function inviteBrokerageMemberCommand(_root, { data }, context) {
         sudo.query.User.findMany({ where: { email: { equals: email } }, take: 1, query: "id" }),
         sudo.query.Role.findMany({ where: { name: { equals: roleName } }, take: 2, query: "id name" })
       ]);
+      if (!roles.length) {
+        const template = seed_default.sections.roles.items.find((item) => item.data?.name === roleName)?.data;
+        if (template) roles.push(await sudo.query.Role.createOne({ data: template, query: "id name" }));
+      }
       if (!brokerage || brokerage.status !== "active" || !activeBrokerageIds(scoped.session).includes(brokerage.id)) return { result: { ok: false, message: "Brokerage not found or access denied.", itemId: null }, event: null };
       if (existingUsers.length) return { result: { ok: false, message: "That email already belongs to an account. Ask the account owner to contact your brokerage administrator.", itemId: null }, event: null };
       if (roles.length !== 1) return { result: { ok: false, message: "The selected immutable role template is unavailable.", itemId: null }, event: null };
@@ -9472,6 +9377,39 @@ async function suspendBrokerageMemberCommand(_root, { data }, context) {
       await sudo.query.BrokerageMembership.updateOne({ where: { id: membership.id }, data: { status: "suspended", isPrimary: false }, query: "id" });
       const result = { ok: true, message: "Membership suspended; its next request will fail active-membership authorization.", itemId: membership.id };
       return { result, event: { eventType: "brokerage.member_suspended", brokerageId: membership.brokerage.id, aggregateType: "brokerageMembership", aggregateId: membership.id, actorId: actorId(scoped), action: "suspend_member", before: { status: membership.status }, after: { ...result, status: "suspended" } } };
+    }
+  });
+}
+async function changeBrokerageMemberRoleCommand(_root, { data }, context) {
+  const membershipId = commandText(data.membershipId), roleName = commandText(data.roleName), membershipRole = commandText(data.membershipRole), key = commandText(data.idempotencyKey);
+  const allowedRoles = ["Brokerage Admin", "Listing Agent", "Brokerage Analyst"];
+  const allowedMemberships = ["admin", "team_lead", "agent", "coordinator", "analyst"];
+  if (!membershipId || !allowedRoles.includes(roleName) || !allowedMemberships.includes(membershipRole) || !key) return { ok: false, message: "Choose a role and a position.", itemId: null, replayed: false };
+  if (!role2(context).canManageRoles) return { ok: false, message: "Brokerage owner or administrator role authority is required.", itemId: null, replayed: false };
+  return command(context, {
+    eventKey: `command:membership:${membershipId}:role:${key}`,
+    lockKey: `membership:${membershipId}`,
+    permission: "canManagePeople",
+    request: { membershipId, roleName, membershipRole },
+    execute: async (scoped) => {
+      const sudo = scoped.sudo();
+      const membership = await sudo.query.BrokerageMembership.findOne({ where: { id: membershipId }, query: "id status membershipRole brokerage { id } user { id role { id name } }" });
+      const actorMembership = scoped.session?.data?.brokerageMemberships?.find((item) => item.brokerage?.id === membership?.brokerage?.id && item.status === "active" && item.brokerage?.status === "active");
+      if (!membership || !actorMembership || !["owner", "admin"].includes(actorMembership.membershipRole) || !activeBrokerageIds(scoped.session).includes(membership.brokerage?.id)) return { result: { ok: false, message: "Membership not found or access denied.", itemId: null }, event: null };
+      if (membership.user?.id === actorId(scoped)) return { result: { ok: false, message: "You cannot change your own role. Ask another owner.", itemId: null }, event: null };
+      if (membership.membershipRole === "owner") return { result: { ok: false, message: "An owner's role cannot be changed here.", itemId: null }, event: null };
+      if ((roleName === "Brokerage Admin" || membershipRole === "admin" || membership.membershipRole === "admin") && actorMembership.membershipRole !== "owner") return { result: { ok: false, message: "Only a brokerage owner can make or change an administrator.", itemId: null }, event: null };
+      let roles = await sudo.query.Role.findMany({ where: { name: { equals: roleName } }, take: 2, query: "id name" });
+      if (!roles.length) {
+        const template = seed_default.sections.roles.items.find((item) => item.data?.name === roleName)?.data;
+        if (template) roles = [await sudo.query.Role.createOne({ data: template, query: "id name" })];
+      }
+      if (roles.length !== 1) return { result: { ok: false, message: "The selected role template is unavailable.", itemId: null }, event: null };
+      const before = { roleName: membership.user?.role?.name || null, membershipRole: membership.membershipRole };
+      await sudo.query.BrokerageMembership.updateOne({ where: { id: membership.id }, data: { membershipRole }, query: "id" });
+      await sudo.query.User.updateOne({ where: { id: membership.user.id }, data: { role: { connect: { id: roles[0].id } } }, query: "id" });
+      const result = { ok: true, message: "Role changed. It applies on their next page load.", itemId: membership.id };
+      return { result, event: { eventType: "brokerage.member_role_changed", brokerageId: membership.brokerage.id, aggregateType: "brokerageMembership", aggregateId: membership.id, actorId: actorId(scoped), action: "change_member_role", before, after: { ...result, roleName, membershipRole } } };
     }
   });
 }
@@ -10078,7 +10016,7 @@ async function platformOperations(_root, _args, context) {
     sudo.query.ListingEngagementAuthority.findMany({ where: { brokerage: { id: { in: listingScope.ids } } }, orderBy: [{ effectiveFrom: "desc" }], take: 100, query: "id authorityNumber status jurisdictionCode effectiveFrom effectiveThrough marketingAuthorized showingAuthorized documentSha256 property { id title } assignedPractitioner { id name email }" }),
     sudo.query.ListingPublicationAuthority.findMany({ where: { brokerage: { id: { in: listingScope.ids } } }, orderBy: [{ effectiveFrom: "desc" }], take: 100, query: "id authorityNumber destination status effectiveFrom effectiveThrough authorityBasis property { id title } engagement { id }" }),
     sudo.query.PractitionerLicenseAuthority.findMany({ where: { brokerage: { id: { in: listingScope.ids } } }, orderBy: [{ effectiveFrom: "desc" }], take: 100, query: "id licenseNumber licenseType jurisdictionCode status effectiveFrom effectiveThrough verifiedAt verificationSource practitioner { id name email }" }),
-    sudo.query.RepresentationAuthority.findMany({ where: { brokerage: { id: { in: dealScope.current.ids } } }, orderBy: [{ effectiveFrom: "desc" }], take: 100, query: "id authorityNumber side relationshipType jurisdictionCode status effectiveFrom effectiveThrough disclosureVersion lead { id name } property { id title } deal { id title } practitioner { id name email }" }),
+    sudo.query.RepresentationAuthority.findMany({ where: { brokerage: { id: { in: dealScope.current.ids } } }, orderBy: [{ effectiveFrom: "desc" }], take: 100, query: "id authorityNumber side relationshipType jurisdictionCode status effectiveFrom effectiveThrough disclosureVersion compensationSummary signedAgreement { url } lead { id name } property { id title } deal { id title } practitioner { id name email }" }),
     sudo.query.DocumentEvidenceEvent.findMany({ where: { brokerage: { id: { in: dealScope.current.ids } } }, orderBy: [{ occurredAt: "desc" }], take: 100, query: "id eventKey eventType documentSha256 templateSha256 channel provider providerReference occurredAt acknowledgedAt document { id title } offer { id offerNumber }" }),
     sudo.query.CommissionLedgerEntry.findMany({ where: { brokerage: { id: { in: dealScope.current.ids } } }, orderBy: [{ occurredAt: "desc" }], take: 150, query: "id entryKey batchKey entryType allocationType amountCents currencyCode payeeLabel externalReference occurredAt commission { id } preparedBy { id name } approvedBy { id name }" }),
     sudo.query.RetentionPolicy.findMany({ where: { brokerage: { id: { in: dealScope.current.ids } } }, orderBy: [{ effectiveFrom: "desc" }], take: 50, query: "id policyKey retentionClass jurisdictionCode triggerType retentionDays disposition effectiveFrom effectiveThrough" }),
@@ -10094,9 +10032,10 @@ async function platformOperations(_root, _args, context) {
     milestones: milestones.filter((item) => item.deal?.id === deal.id).map(({ deal: _deal, ...item }) => item),
     documents: documents.filter((item) => item.deal?.id === deal.id).map(({ deal: _deal, ...item }) => item)
   }));
+  const representationAuthorityRows = representationAuthorities.map(({ signedAgreement, ...item }) => ({ ...item, signedAgreementUrl: signedAgreement?.url || null }));
   const listingPublicationAuthorities = listingPublicationAuthorityRows.map((item) => ({ ...item, engagementId: item.engagement?.id || null }));
   const commissionLedgerEntries = commissionLedgerRows.map((item) => ({ ...item, amountCents: String(item.amountCents), commissionId: item.commission?.id }));
-  return { offers, transactions: transactionDetails, commissions, savedSearches, alerts, feeds, inspections, openHouses, disclosures, mortgages, titleOrders, escrows, comps, valuations, syndications, tasks, listingEngagementAuthorities, listingPublicationAuthorities, practitionerLicenses, representationAuthorities, documentEvidenceEvents, commissionLedgerEntries, retentionPolicies, transactionFileEvents };
+  return { offers, transactions: transactionDetails, commissions, savedSearches, alerts, feeds, inspections, openHouses, disclosures, mortgages, titleOrders, escrows, comps, valuations, syndications, tasks, listingEngagementAuthorities, listingPublicationAuthorities, practitionerLicenses, representationAuthorities: representationAuthorityRows, documentEvidenceEvents, commissionLedgerEntries, retentionPolicies, transactionFileEvents };
 }
 
 // features/keystone/mutations/platformStorefrontSettings.ts
@@ -10508,6 +10447,8 @@ async function queueSourceImportCommand(_root, { data }, context) {
 
 // features/keystone/mutations/authorityCommands.ts
 var import_node_crypto8 = __toESM(require("node:crypto"));
+var import_node_stream = require("node:stream");
+var import_Upload2 = __toESM(require("graphql-upload/Upload.js"));
 function clean6(value) {
   return String(value || "").trim();
 }
@@ -10521,6 +10462,12 @@ function effectiveRange(fromValue, throughValue) {
   const effectiveThrough = timestamp37(throughValue, "Effective through");
   if (new Date(effectiveFrom) >= new Date(effectiveThrough)) throw new Error("Effective through must be after effective from.");
   return { effectiveFrom, effectiveThrough };
+}
+function pdfUpload(bytes, filename) {
+  const safe = filename.replace(/[^A-Za-z0-9._-]+/g, "-").slice(-120) || "agreement.pdf";
+  const upload = new import_Upload2.default();
+  upload.resolve({ filename: safe, mimetype: "application/pdf", encoding: "7bit", createReadStream: () => import_node_stream.Readable.from([bytes]) });
+  return upload;
 }
 function suffix(key) {
   return import_node_crypto8.default.createHash("sha256").update(key).digest("hex").slice(0, 12).toUpperCase();
@@ -10606,12 +10553,43 @@ async function recordListingPublicationAuthorityCommand(_root, { data }, context
   });
 }
 async function recordRepresentationAuthorityCommand(_root, { data }, context) {
-  const leadId = clean6(data.leadId), propertyId = clean6(data.propertyId), dealId = clean6(data.dealId), practitionerId = clean6(data.practitionerId), side = clean6(data.side), relationshipType = clean6(data.relationshipType), jurisdictionCode = clean6(data.jurisdictionCode).toUpperCase(), status = clean6(data.status), scopeSummary = clean6(data.scopeSummary), documentSha256 = clean6(data.documentSha256).toLowerCase(), disclosureVersion = clean6(data.disclosureVersion), reason = boundedReason(data.reason), key = boundedIdempotencyKey(data.idempotencyKey);
+  const leadId = clean6(data.leadId), propertyId = clean6(data.propertyId), dealId = clean6(data.dealId), practitionerId = clean6(data.practitionerId), side = clean6(data.side);
+  const relationshipType = clean6(data.relationshipType) || "exclusive_agency", status = clean6(data.status) || "executed";
+  const scopeSummary = clean6(data.scopeSummary), compensationSummary = clean6(data.compensationSummary), disclosureVersion = clean6(data.disclosureVersion);
+  const reason = clean6(data.reason) || "Buyer agreement recorded.", key = boundedIdempotencyKey(data.idempotencyKey);
+  if (reason.length > 5e3) throw new Error("Keep the note under 5,000 characters.");
   const range = effectiveRange(data.effectiveFrom, data.effectiveThrough);
-  const consentRecordedAt = timestamp37(data.consentRecordedAt, "Consent recorded at");
-  if (!leadId || !practitionerId || !["buyer", "seller"].includes(side) || !["exclusive_agency", "nonexclusive_agency", "transaction_brokerage", "customer_assistance"].includes(relationshipType) || !["executed", "terminated", "expired"].includes(status) || !jurisdictionCode || !scopeSummary || scopeSummary.length > 5e3 || !isSha256(documentSha256) || !disclosureVersion || disclosureVersion.length > 300) throw new Error("Valid representation-authority evidence is required.");
+  const consentRecordedAt = clean6(data.consentRecordedAt) ? timestamp37(data.consentRecordedAt, "Signed on") : range.effectiveFrom;
+  if (!leadId || !practitionerId) throw new Error("Choose the client and the agent.");
+  if (!["buyer", "seller"].includes(side) || !["exclusive_agency", "nonexclusive_agency", "transaction_brokerage", "customer_assistance"].includes(relationshipType) || !["executed", "terminated", "expired"].includes(status)) throw new Error("Choose a valid side, relationship and status.");
+  if (!scopeSummary || scopeSummary.length > 5e3) throw new Error("Say which homes or area the agreement covers.");
+  if (side === "buyer" && (!compensationSummary || compensationSummary.length > 5e3)) throw new Error("Write down the compensation the client agreed to.");
+  if (disclosureVersion.length > 300) throw new Error("Keep the form version under 300 characters.");
+  const upload = data.signedAgreement ? await data.signedAgreement : null;
+  let fileBytes = null;
+  if (upload) {
+    if (!/\.pdf$/i.test(String(upload.filename || "")) && upload.mimetype !== "application/pdf") throw new Error("Upload the signed agreement as a PDF.");
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of upload.createReadStream()) {
+      size += chunk.length;
+      if (size > 1e7) throw new Error("The signed agreement must be under 10 MB.");
+      chunks.push(Buffer.from(chunk));
+    }
+    fileBytes = Buffer.concat(chunks);
+    if (!fileBytes.subarray(0, 5).equals(Buffer.from("%PDF-"))) throw new Error("That file is not a PDF.");
+  }
+  const brokerageId0 = evidenceBrokerageId(context) || "";
+  const [property0, settings0] = await Promise.all([
+    propertyId ? context.sudo().query.Property.findOne({ where: { id: propertyId }, query: "id state" }) : null,
+    context.sudo().query.BrokerageSettings.findMany({ where: { brokerage: { id: { equals: brokerageId0 } } }, take: 1, query: "state" })
+  ]);
+  const jurisdictionCode = (clean6(data.jurisdictionCode) || property0?.state || settings0?.[0]?.state || "").toUpperCase();
+  if (!jurisdictionCode) throw new Error("Choose the state the agreement is under.");
+  const documentSha256 = fileBytes ? import_node_crypto8.default.createHash("sha256").update(fileBytes).digest("hex") : clean6(data.documentSha256).toLowerCase() || import_node_crypto8.default.createHash("sha256").update(JSON.stringify({ leadId, practitionerId, side, relationshipType, jurisdictionCode, scopeSummary, compensationSummary, ...range })).digest("hex");
+  if (!isSha256(documentSha256)) throw new Error("The agreement checksum must be a SHA-256 value.");
   const brokerageId = evidenceBrokerageId(context) || "";
-  const request = { leadId, propertyId, dealId, practitionerId, side, relationshipType, jurisdictionCode, status, ...range, scopeSummary, documentSha256, disclosureVersion, consentRecordedAt, reason };
+  const request = { leadId, propertyId, dealId, practitionerId, side, relationshipType, jurisdictionCode, status, ...range, scopeSummary, compensationSummary, documentSha256, disclosureVersion, consentRecordedAt, reason, signedFile: Boolean(fileBytes) };
   return runControlledEvidenceCommand(context, {
     eventKey: `command:representation:${leadId}:${key}`,
     lockKey: `authority:representation:${leadId}`,
@@ -10628,8 +10606,8 @@ async function recordRepresentationAuthorityCommand(_root, { data }, context) {
       ]);
       if (!lead || lead.brokerage?.id !== brokerageId || propertyId && (!property || property.brokerage?.id !== brokerageId || property.state.toUpperCase() !== jurisdictionCode) || dealId && (!deal || deal.brokerage?.id !== brokerageId || deal.lead?.id !== leadId || propertyId && deal.property?.id !== propertyId)) return { result: { ok: false, message: "Representation parties and scope do not align within the brokerage.", itemId: null }, event: null };
       if (status === "executed") await requirePractitionerLicense(scoped, { brokerageId, practitionerId, jurisdictionCode });
-      const item = await sudo.query.RepresentationAuthority.createOne({ data: { brokerage: { connect: { id: brokerageId } }, authorityNumber: `RA-${suffix(key)}`, lead: { connect: { id: leadId } }, ...propertyId ? { property: { connect: { id: propertyId } } } : {}, ...dealId ? { deal: { connect: { id: dealId } } } : {}, practitioner: { connect: { id: practitionerId } }, side, relationshipType, jurisdictionCode, status, ...range, scopeSummary, documentSha256, disclosureVersion, consentRecordedAt, ...prior[0]?.id ? { supersedes: { connect: { id: prior[0].id } } } : {}, reason, recordedBy: { connect: { id: evidenceActorId(scoped) } }, recordedAt: (/* @__PURE__ */ new Date()).toISOString() }, query: "id" });
-      const result = { ok: true, message: "Representation authority evidence appended.", itemId: item.id };
+      const item = await sudo.query.RepresentationAuthority.createOne({ data: { brokerage: { connect: { id: brokerageId } }, authorityNumber: `RA-${suffix(key)}`, lead: { connect: { id: leadId } }, ...propertyId ? { property: { connect: { id: propertyId } } } : {}, ...dealId ? { deal: { connect: { id: dealId } } } : {}, practitioner: { connect: { id: practitionerId } }, side, relationshipType, jurisdictionCode, status, ...range, scopeSummary, compensationSummary, documentSha256, disclosureVersion, ...fileBytes ? { signedAgreement: { upload: pdfUpload(fileBytes, String(upload.filename || "agreement.pdf")) } } : {}, consentRecordedAt, ...prior[0]?.id ? { supersedes: { connect: { id: prior[0].id } } } : {}, reason, recordedBy: { connect: { id: evidenceActorId(scoped) } }, recordedAt: (/* @__PURE__ */ new Date()).toISOString() }, query: "id" });
+      const result = { ok: true, message: "Buyer agreement saved.", itemId: item.id };
       return { result, event: { eventType: "authority.representation_recorded", brokerageId, aggregateType: "representationAuthority", aggregateId: item.id, actorId: evidenceActorId(scoped), action: "record", before: prior[0] || null, after: { ...result, leadId, side, status } } };
     }
   });
@@ -10963,7 +10941,6 @@ function formatMinorUsd(minor2) {
 // features/integrations/payment/index.ts
 var paymentProviderAdapters = {
   stripe: () => Promise.resolve().then(() => (init_stripe(), stripe_exports)),
-  paypal: () => Promise.resolve().then(() => (init_paypal(), paypal_exports)),
   manual: () => Promise.resolve().then(() => (init_manual(), manual_exports))
 };
 
@@ -10981,7 +10958,7 @@ function paymentAdapterPayload(provider, args) {
     input.payment = Object.fromEntries(["id", "purpose", "description", "customerEmail", "successUrl", "cancelUrl"].filter((field) => record4[field] !== void 0).map((field) => [field, record4[field]]));
   }
   if (input.headers && typeof input.headers === "object") {
-    input.headers = Object.fromEntries(Object.entries(input.headers).filter(([key]) => key.toLowerCase() === "stripe-signature" || key.toLowerCase().startsWith("paypal-")));
+    input.headers = Object.fromEntries(Object.entries(input.headers).filter(([key]) => key.toLowerCase() === "stripe-signature"));
   }
   return { ...input, provider: projectedProvider };
 }
@@ -11045,18 +11022,13 @@ function isPaymentProviderConfigured(provider) {
   if (code.startsWith("pp_stripe")) {
     return Boolean(credentials.secretKey || process.env.STRIPE_SECRET_KEY);
   }
-  if (code.startsWith("pp_paypal")) {
-    return Boolean(
-      (process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID || process.env.PAYPAL_CLIENT_ID) && process.env.PAYPAL_CLIENT_SECRET
-    );
-  }
   return code === "pp_system_default" || code.startsWith("pp_manual");
 }
 
 // features/keystone/mutations/payments.ts
 var PROVIDER_QUERY = "id code name isInstalled credentials createPaymentFunction capturePaymentFunction refundPaymentFunction getPaymentStatusFunction generatePaymentLinkFunction handleWebhookFunction brokerage { id status }";
 var PAYMENT_QUERY = `id purpose status amountMinor currency providerPaymentId providerPaymentIntentId idempotencyKey accessToken payerName payerEmail checkoutUrl paidAt refundedMinor
-  brokerage { id name slug status } paymentProvider { id } property { id title } lead { id name email } deal { id }`;
+  brokerage { id name slug status } paymentProvider { id } property { id title } lead { id name email } deal { id } customer { id }`;
 var asPayment = (value) => value;
 function validToken(token) {
   return typeof token === "string" && /^[A-Za-z0-9_-]{20,80}$/.test(token);
@@ -11080,6 +11052,18 @@ async function onlineProvider(context, brokerageId) {
   });
   const usable = [...providers].filter((provider) => provider.createPaymentFunction !== "manual" && isPaymentProviderConfigured(provider));
   return usable.find((provider) => String(provider.code).startsWith("pp_stripe")) || usable[0] || null;
+}
+async function storefrontCustomerId(context, brokerageId) {
+  const id = context.session?.itemId;
+  if (!id) return null;
+  const user = await context.sudo().query.User.findOne({ where: { id: String(id) }, query: "id activeBrokerage { id } brokerageMemberships(take: 1) { id }" });
+  return user && user.activeBrokerage?.id === brokerageId && !user.brokerageMemberships?.length ? String(user.id) : null;
+}
+async function claimForCustomer(context, payment) {
+  if (payment.customer?.id) return;
+  const customerId = await storefrontCustomerId(context, payment.brokerage.id);
+  if (!customerId) return;
+  await context.sudo().db.Payment.updateOne({ where: { id: payment.id }, data: { customer: { connect: { id: customerId } } } });
 }
 async function loadByToken(context, token) {
   if (!validToken(token)) return null;
@@ -11138,11 +11122,13 @@ async function reconcile(context, payment, source, actorId4) {
 async function reconcilePaymentByToken(_root, { token }, context) {
   const payment = await loadByToken(context, token);
   if (!payment) return null;
+  await claimForCustomer(context, payment);
   return publicView(await reconcile(context, payment, `return:${Date.now()}`));
 }
 async function beginPaymentCheckout(_root, { token }, context) {
   const payment = await loadByToken(context, token);
   if (!payment) return { ok: false, message: "This payment link is not valid.", url: null, token: null };
+  await claimForCustomer(context, payment);
   const settled = await reconcile(context, payment, `begin:${Date.now()}`);
   if (settled.status === "captured") return { ok: true, message: publicStatusMessage("captured"), url: null, token: settled.accessToken };
   if (!["pending", "failed"].includes(settled.status)) return { ok: false, message: publicStatusMessage(settled.status), url: null, token: settled.accessToken };
@@ -11153,6 +11139,7 @@ async function beginPaymentCheckout(_root, { token }, context) {
       const status = await getPaymentStatus({ provider, paymentId: settled.providerPaymentId });
       if (status.url) return { ok: true, message: "Continue to secure checkout.", url: status.url, token: settled.accessToken };
     } catch {
+      return { ok: false, message: "We could not start checkout. Please try again in a moment.", url: null, token: settled.accessToken };
     }
   }
   const attempt = settled.providerPaymentId ? `:retry-${Date.now()}` : "";
@@ -11169,10 +11156,11 @@ async function beginPaymentCheckout(_root, { token }, context) {
     assertAmountAndCurrency(settled, created.amount, created.currency);
     if (!created.id || !created.url) throw new Error("Provider did not return a checkout");
     await context.sudo().query.Payment.updateOne({ where: { id: settled.id }, data: { providerPaymentId: String(created.id), checkoutUrl: String(created.url), status: "pending" }, query: "id" });
+    globalThis.__paymentSweepArm?.();
     return { ok: true, message: "Continue to secure checkout.", url: String(created.url), token: settled.accessToken };
   } catch (error) {
     const mismatch = error instanceof PaymentMismatchError;
-    await context.sudo().query.Payment.updateOne({ where: { id: settled.id }, data: { status: "unknown" }, query: "id" });
+    if (mismatch) await context.sudo().query.Payment.updateOne({ where: { id: settled.id }, data: { status: "unknown" }, query: "id" });
     return { ok: false, message: mismatch ? "This payment could not be started. Please contact the brokerage." : "We could not start checkout. Please try again in a moment.", url: null, token: settled.accessToken };
   }
 }
@@ -11198,6 +11186,7 @@ async function startApplicationFeeCheckout(root, { data }, context) {
   const identityKey = leadIdentityKey(email, phone);
   const lead = identityKey ? (await sudo.query.Lead.findMany({ where: { identityKey: { equals: identityKey }, property: { id: { equals: propertyId } }, status: { notIn: ["closed", "lost"] } }, orderBy: [{ createdAt: "asc" }], take: 1, query: "id" }))[0] : null;
   if (!lead) return fail("We could not record your application. Please try again.");
+  const customerId = await storefrontCustomerId(context, property.brokerage.id);
   const payment = await context.transaction(async (tx) => {
     const scoped = tx.sudo();
     await tx.prisma.$executeRawUnsafe("SELECT pg_advisory_xact_lock(hashtext($1))", `application-fee:${propertyId}:${lead.id}`);
@@ -11220,7 +11209,8 @@ async function startApplicationFeeCheckout(root, { data }, context) {
         idempotencyKey: `application_fee:${lead.id}:${propertyId}:${token.slice(0, 12)}`,
         accessToken: token,
         payerName: name,
-        payerEmail: email
+        payerEmail: email,
+        ...customerId ? { customer: { connect: { id: customerId } } } : {}
       },
       query: "id"
     });
@@ -11228,6 +11218,31 @@ async function startApplicationFeeCheckout(root, { data }, context) {
   }, { timeout: 3e4 });
   if (payment.already) return { ok: true, message: "Your application fee is already paid.", url: null, token: payment.token };
   return beginPaymentCheckout(root, { token: payment.token }, context);
+}
+async function customerPaymentHistory(_root, { brokerageSlug }, context) {
+  const actor = context.session?.itemId;
+  if (!actor) throw new Error("Sign in to view your payments.");
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(brokerageSlug) || brokerageSlug.length > 80) throw new Error("Payments unavailable.");
+  const rows = await context.sudo().query.Payment.findMany({
+    where: { customer: { id: { equals: String(actor) } }, brokerage: { slug: { equals: brokerageSlug }, status: { equals: "active" } } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 100,
+    query: "id purpose status amountMinor currency accessToken paidAt createdAt property { title slug }"
+  });
+  const labels = { application_fee: "Rental application fee", holding_deposit: "Holding deposit", rent: "Rent", agent_fee: "Agent fee" };
+  return rows.map((row) => ({
+    id: row.id,
+    token: row.accessToken,
+    purpose: labels[row.purpose] || "Payment",
+    status: row.status,
+    amountMinor: row.amountMinor,
+    currency: row.currency,
+    paidAt: row.paidAt || null,
+    requestedAt: row.createdAt,
+    listingTitle: row.property?.title || "",
+    listingSlug: row.property?.slug || "",
+    canPay: ["pending", "failed"].includes(row.status)
+  }));
 }
 function staffCan(context, brokerageId, permission, ownerId) {
   const session = context.session;
@@ -11287,7 +11302,8 @@ async function requestPaymentCommand(_root, { data }, context) {
 async function reconcilePaymentCommand(_root, { paymentId }, context) {
   const session = context.session;
   if (!session?.itemId || !paymentId || paymentId.length > 200) return { ok: false, message: "Access denied.", itemId: null, url: null, replayed: false };
-  const row = await context.sudo().query.Payment.findOne({ where: { id: paymentId }, query: PAYMENT_QUERY });
+  const visible = await context.query.Payment.findOne({ where: { id: paymentId }, query: "id" }).catch(() => null);
+  const row = visible ? await context.sudo().query.Payment.findOne({ where: { id: paymentId }, query: PAYMENT_QUERY }) : null;
   const payment = row ? asPayment(row) : null;
   if (!payment || !staffCan(context, payment.brokerage.id, "canManageLeads", null) && !staffCan(context, payment.brokerage.id, "canManageDeals", null)) return { ok: false, message: "Payment not found or access denied.", itemId: null, url: null, replayed: false };
   if (!payment.providerPaymentId) return { ok: true, message: "No checkout has been started for this payment yet.", itemId: payment.id, url: null, replayed: false };
@@ -11304,7 +11320,8 @@ async function reconcilePaymentCommand(_root, { paymentId }, context) {
 async function refundPaymentCommand(_root, { paymentId }, context) {
   const session = context.session;
   if (!session?.itemId || !paymentId || paymentId.length > 200) return { ok: false, message: "Access denied.", itemId: null, url: null, replayed: false };
-  const row = await context.sudo().query.Payment.findOne({ where: { id: paymentId }, query: PAYMENT_QUERY });
+  const visible = await context.query.Payment.findOne({ where: { id: paymentId }, query: "id" }).catch(() => null);
+  const row = visible ? await context.sudo().query.Payment.findOne({ where: { id: paymentId }, query: PAYMENT_QUERY }) : null;
   const payment = row ? asPayment(row) : null;
   if (!payment || !staffCan(context, payment.brokerage.id, "canManageDeals", null) && !staffCan(context, payment.brokerage.id, "canManageLeads", null)) return { ok: false, message: "Payment not found or access denied.", itemId: null, url: null, replayed: false };
   if (payment.status === "refunded") return { ok: true, message: "This payment is already refunded.", itemId: payment.id, url: null, replayed: true };
@@ -11377,6 +11394,7 @@ async function applyInTransaction(tx, paymentId, result, eventKey, actorId4) {
     after: { status: next.status, amountMinor: payment.amountMinor, currency: payment.currency, purpose: payment.purpose }
   });
 }
+var SWEEP_WINDOW_MS = 3 * 24 * 60 * 6e4;
 
 // features/keystone/mutations/retentionCommands.ts
 var import_node_crypto13 = __toESM(require("node:crypto"));
@@ -11498,7 +11516,178 @@ async function createTransactionExportManifestCommand(_root, { data }, context) 
   });
 }
 
+// features/keystone/lib/showingMail.ts
+var import_nodemailer = require("nodemailer");
+
+// features/keystone/lib/email-layout.ts
+var SUPPORT_EMAIL = "hello@real-estate.openship.org";
+var FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+var C = {
+  canvas: "#f4f4f5",
+  card: "#ffffff",
+  text: "#18181b",
+  muted: "#52525b",
+  subtle: "#71717a",
+  line: "#e4e4e7",
+  panel: "#fafafa",
+  button: "#18181b",
+  buttonText: "#ffffff",
+  link: "#18181b"
+};
+var escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+function storeNameFromEnv(fallback = "Real Estate") {
+  const match = /^\s*"?([^"<]+?)"?\s*</.exec(process.env.SMTP_FROM || "");
+  return match?.[1]?.trim() || fallback;
+}
+var p = (html, style = "") => `<p class="em-text" style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:24px;color:${C.text};${style}">${html}</p>`;
+var emailParagraph = p;
+var emailMuted = (html) => `<p class="em-muted" style="margin:0 0 16px;font-family:${FONT};font-size:14px;line-height:22px;color:${C.muted};">${html}</p>`;
+function emailButton(label, href) {
+  return `<table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:8px 0 24px;">
+<tr><td class="em-btn" align="center" bgcolor="${C.button}" style="border-radius:8px;background:${C.button};">
+<a class="em-btn-a" href="${escapeHtml(href)}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:16px;font-weight:600;line-height:20px;color:${C.buttonText};text-decoration:none;border-radius:8px;">${escapeHtml(label)}</a>
+</td></tr></table>`;
+}
+function emailPanel(html, align = "left") {
+  return `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:0 0 20px;">
+<tr><td class="em-panel" align="${align}" bgcolor="${C.panel}" style="padding:16px 18px;background:${C.panel};border:1px solid ${C.line};border-radius:8px;font-family:${FONT};font-size:15px;line-height:22px;color:${C.text};">${html}</td></tr></table>`;
+}
+function emailLayout(input) {
+  const store = escapeHtml(input.storeName || storeNameFromEnv());
+  const support = escapeHtml(input.supportEmail || SUPPORT_EMAIL);
+  return `<!DOCTYPE html>
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>${escapeHtml(input.title)}</title>
+<style>
+:root { color-scheme: light dark; supported-color-schemes: light dark; }
+body { margin:0; padding:0; -webkit-text-size-adjust:100%; }
+a { color:${C.link}; }
+@media (max-width: 620px) { .em-pad { padding-left:20px !important; padding-right:20px !important; } }
+@media (prefers-color-scheme: dark) {
+  .em-canvas { background:#09090b !important; }
+  .em-card { background:#18181b !important; border-color:#27272a !important; }
+  .em-text { color:#fafafa !important; }
+  .em-muted { color:#a1a1aa !important; }
+  .em-line { border-color:#3f3f46 !important; }
+  .em-panel { background:#27272a !important; border-color:#3f3f46 !important; color:#fafafa !important; }
+  .em-btn { background:#fafafa !important; }
+  .em-btn-a { color:#18181b !important; }
+  .em-link { color:#fafafa !important; }
+}
+[data-ogsc] .em-text { color:#fafafa !important; }
+[data-ogsc] .em-muted { color:#a1a1aa !important; }
+[data-ogsb] .em-canvas { background:#09090b !important; }
+[data-ogsb] .em-card { background:#18181b !important; }
+</style>
+</head>
+<body class="em-canvas" style="margin:0;padding:0;background:${C.canvas};">
+${input.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(input.preheader)}</div>` : ""}
+<table role="presentation" class="em-canvas" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="${C.canvas}" style="background:${C.canvas};">
+<tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:600px;">
+<tr><td class="em-pad" style="padding:8px 32px 20px;font-family:${FONT};font-size:18px;line-height:24px;font-weight:700;letter-spacing:-0.01em;"><span class="em-text" style="color:${C.text};">${store}</span></td></tr>
+<tr><td class="em-card" bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-radius:12px;">
+<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
+<tr><td class="em-pad" style="padding:32px 32px 16px;">
+<h1 class="em-text" style="margin:0 0 16px;font-family:${FONT};font-size:24px;line-height:32px;font-weight:700;letter-spacing:-0.02em;color:${C.text};">${escapeHtml(input.title)}</h1>
+${input.body}
+</td></tr>
+</table>
+</td></tr>
+<tr><td class="em-pad" style="padding:20px 32px 8px;font-family:${FONT};font-size:13px;line-height:20px;color:${C.subtle};">
+<span class="em-muted" style="color:${C.subtle};">${input.footerNote ? `${input.footerNote}<br>` : ""}Questions? Email <a class="em-link" href="mailto:${support}" style="color:${C.muted};text-decoration:underline;">${support}</a>.<br>${store}</span>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+}
+
+// features/keystone/lib/showingMail.ts
+var transport = (0, import_nodemailer.createTransport)({
+  host: process.env.SMTP_HOST,
+  port: Number(process.env.SMTP_PORT || 587),
+  auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASSWORD }
+});
+async function sendShowingEmail(input) {
+  if (!process.env.SMTP_HOST || !process.env.SMTP_FROM) throw new Error("Email is not set up on this site.");
+  const base = process.env.SMTP_STORE_LINK || process.env.PUBLIC_APP_URL || "";
+  const link = base ? `${base}/account/showings/${encodeURIComponent(input.showingId)}` : "";
+  const title = input.kind === "confirmed" ? "Your showing is confirmed" : input.kind === "moved" ? "Your showing has a new time" : "Your showing was cancelled";
+  const lead = input.kind === "confirmed" ? `Your showing of ${input.listing} is confirmed for ${input.when}.` : input.kind === "moved" ? `Your showing of ${input.listing} has moved to ${input.when}.` : `Your showing of ${input.listing} on ${input.when} was cancelled. Reply to this email or request a new time on the listing.`;
+  const html = emailLayout({
+    storeName: input.storeName || void 0,
+    preheader: lead,
+    title,
+    body: `${emailParagraph(`${input.name ? `Hi ${escapeHtml(input.name)}, ` : ""}${escapeHtml(lead)}`)}
+${input.address ? emailPanel(`${escapeHtml(input.listing)}<br>${escapeHtml(input.address)}`) : ""}
+${link ? emailButton("View your showing", link) : ""}`
+  });
+  const info = await transport.sendMail({ to: input.to, from: process.env.SMTP_FROM, subject: title, html });
+  const queued = /queued as\s+(\S+)/i.exec(String(info.response || ""))?.[1];
+  return [queued ? `resend ${queued}` : "", info.messageId ? `message-id ${info.messageId}` : ""].filter(Boolean).join(" \xB7 ");
+}
+
+// features/keystone/lib/showingEmail.ts
+async function notifyShowingChange(context, kind, result) {
+  if (!result?.ok || result.replayed || !result.itemId) return result;
+  const sudo = context.sudo();
+  const showing = await sudo.query.Showing.findOne({
+    where: { id: result.itemId },
+    query: "id scheduledStart brokerage { id name } lead { id name email } property { id title addressLine1 city state }"
+  });
+  const to = String(showing?.lead?.email || "").trim();
+  if (!showing || !to) return { ...result, message: `${result.message} No email on file for this customer, so no email was sent.` };
+  const zone = stateTimeZone(showing.property?.state) || "America/Chicago";
+  const when = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: zone, timeZoneName: "short" }).format(new Date(showing.scheduledStart));
+  let messageId = "";
+  let failure = "";
+  try {
+    messageId = await sendShowingEmail({
+      kind,
+      to,
+      name: showing.lead?.name,
+      listing: showing.property?.title || "the home",
+      when,
+      showingId: showing.id,
+      storeName: showing.brokerage?.name,
+      address: [showing.property?.addressLine1, showing.property?.city, showing.property?.state].filter(Boolean).join(", ")
+    });
+  } catch (error) {
+    failure = error instanceof Error ? error.message : "unknown error";
+  }
+  const sent = Boolean(messageId) && !failure;
+  if (showing.lead?.id) {
+    await sudo.query.LeadActivity.createOne({
+      data: {
+        brokerage: { connect: { id: showing.brokerage.id } },
+        lead: { connect: { id: showing.lead.id } },
+        ...showing.property?.id ? { property: { connect: { id: showing.property.id } } } : {},
+        showing: { connect: { id: showing.id } },
+        activityType: "email",
+        direction: "outbound",
+        channel: "email",
+        subject: sent ? `Showing ${kind} email sent to ${to}` : `Showing ${kind} email NOT sent`,
+        body: sent ? `Provider message id ${messageId}` : `Send failed: ${failure}`.slice(0, 2e3),
+        occurredAt: (/* @__PURE__ */ new Date()).toISOString()
+      },
+      query: "id"
+    }).catch(() => null);
+  }
+  if (sent) console.log(`Showing ${kind} email accepted for showing ${showing.id}: ${messageId}`);
+  else console.error(`Showing ${kind} email failed for showing ${showing.id}: ${failure}`);
+  return { ...result, message: sent ? `${result.message} Email sent to ${to}.` : `${result.message} The email to ${to} could not be sent, so tell the customer yourself.` };
+}
+
 // features/keystone/mutations/index.ts
+var showingEmailKind = (status) => status === "scheduled" ? "confirmed" : status === "cancelled" ? "cancelled" : null;
 var graphql9 = String.raw;
 function extendGraphqlSchema(baseSchema) {
   return (0, import_schema.mergeSchemas)({
@@ -11574,7 +11763,7 @@ function extendGraphqlSchema(baseSchema) {
       type PlatformListingEngagementAuthority { id: ID! authorityNumber: String! status: String! jurisdictionCode: String! effectiveFrom: String! effectiveThrough: String! marketingAuthorized: Boolean! showingAuthorized: Boolean! documentSha256: String! property: PlatformPropertyRef practitioner: PlatformPerson }
       type PlatformListingPublicationAuthority { id: ID! authorityNumber: String! destination: String! status: String! effectiveFrom: String! effectiveThrough: String! authorityBasis: String! property: PlatformPropertyRef engagementId: ID }
       type PlatformPractitionerLicenseAuthority { id: ID! licenseNumber: String! licenseType: String! jurisdictionCode: String! status: String! effectiveFrom: String! effectiveThrough: String! verifiedAt: String! verificationSource: String! practitioner: PlatformPerson }
-      type PlatformRepresentationAuthority { id: ID! authorityNumber: String! side: String! relationshipType: String! jurisdictionCode: String! status: String! effectiveFrom: String! effectiveThrough: String! disclosureVersion: String! lead: PlatformLeadRef property: PlatformPropertyRef deal: PlatformDealRef practitioner: PlatformPerson }
+      type PlatformRepresentationAuthority { id: ID! authorityNumber: String! side: String! relationshipType: String! jurisdictionCode: String! status: String! effectiveFrom: String! effectiveThrough: String! disclosureVersion: String! compensationSummary: String signedAgreementUrl: String lead: PlatformLeadRef property: PlatformPropertyRef deal: PlatformDealRef practitioner: PlatformPerson }
       type PlatformDocumentEvidenceEvent { id: ID! eventKey: String! eventType: String! documentSha256: String! templateSha256: String! channel: String! provider: String! providerReference: String! occurredAt: String! acknowledgedAt: String document: PlatformDocumentRef offer: PlatformOfferRef }
       type PlatformDocumentRef { id: ID! title: String! }
       type PlatformCommissionLedgerEntry { id: ID! entryKey: String! batchKey: String! entryType: String! allocationType: String amountCents: String! currencyCode: String! payeeLabel: String externalReference: String occurredAt: String! commissionId: ID! preparedBy: PlatformPerson approvedBy: PlatformPerson }
@@ -11723,6 +11912,16 @@ function extendGraphqlSchema(baseSchema) {
         preferredTime: String
       }
 
+      input SubmitSellerInquiryInput {
+        brokerageSlug: String!
+        name: String!
+        email: String
+        phone: String
+        address: String!
+        timeline: String
+        message: String
+      }
+
       type SubmitListingInquiryResult {
         ok: Boolean!
         message: String!
@@ -11750,6 +11949,7 @@ function extendGraphqlSchema(baseSchema) {
       input RealEstateCustomerInput { name: String! email: String! password: String! brokerageSlug: String! }
       type CustomerShowing { id: ID! status: String! showingType: String! scheduledStart: String! scheduledEnd: String listingTitle: String! listingSlug: String! requestedStart: String! }
       type CustomerSavedProperty { id: ID! propertyId: ID! }
+      type CustomerPayment { id: ID! token: String! purpose: String! status: String! amountMinor: Int! currency: String! paidAt: String requestedAt: String! listingTitle: String! listingSlug: String! canPay: Boolean! }
       type CustomerInquiry { id: ID! message: String! sentAt: String! listingTitle: String! listingSlug: String! status: String! }
 
       type PublicBrokerageIdentity {
@@ -11850,7 +12050,7 @@ function extendGraphqlSchema(baseSchema) {
       input RecordPractitionerLicenseAuthorityInput { practitionerId: ID! licenseNumber: String! licenseType: String! jurisdictionCode: String! status: String! effectiveFrom: DateTime! effectiveThrough: DateTime! verifiedAt: DateTime! verificationSource: String! restrictions: String reason: String! idempotencyKey: String! }
       input RecordListingEngagementAuthorityInput { propertyId: ID! practitionerId: ID! status: String! jurisdictionCode: String! effectiveFrom: DateTime! effectiveThrough: DateTime! exclusive: Boolean marketingAuthorized: Boolean showingAuthorized: Boolean sellerPartySummary: JSON signatoryCapacity: String! documentSha256: String! providerReference: String reason: String! idempotencyKey: String! }
       input RecordListingPublicationAuthorityInput { propertyId: ID! engagementId: ID! destination: String! status: String! effectiveFrom: DateTime! effectiveThrough: DateTime! authorityBasis: String! localRuleReference: String dataUseGrantReference: String reason: String! idempotencyKey: String! }
-      input RecordRepresentationAuthorityInput { leadId: ID! propertyId: ID dealId: ID practitionerId: ID! side: String! relationshipType: String! jurisdictionCode: String! status: String! effectiveFrom: DateTime! effectiveThrough: DateTime! scopeSummary: String! documentSha256: String! disclosureVersion: String! consentRecordedAt: DateTime! reason: String! idempotencyKey: String! }
+      input RecordRepresentationAuthorityInput { leadId: ID! propertyId: ID dealId: ID practitionerId: ID! side: String! relationshipType: String jurisdictionCode: String status: String effectiveFrom: DateTime! effectiveThrough: DateTime! scopeSummary: String! compensationSummary: String signedAgreement: Upload documentSha256: String disclosureVersion: String consentRecordedAt: DateTime reason: String idempotencyKey: String! }
 
       input AppendDocumentEvidenceEventInput { documentId: ID! offerId: ID eventType: String! documentSha256: String! templateSha256: String! certificateSha256: String recipients: JSON! channel: String! provider: String! providerReference: String! occurredAt: DateTime! providerReportedAt: DateTime acknowledgedAt: DateTime acknowledgementReference: String reason: String! idempotencyKey: String! }
 
@@ -11877,6 +12077,7 @@ function extendGraphqlSchema(baseSchema) {
       }
 
       input SuspendBrokerageMemberInput { membershipId: ID! idempotencyKey: String! }
+      input ChangeBrokerageMemberRoleInput { membershipId: ID! roleName: String! membershipRole: String! idempotencyKey: String! }
 
       input UpdateDealFinancialTermsInput {
         dealId: ID!
@@ -11993,6 +12194,7 @@ function extendGraphqlSchema(baseSchema) {
         publicBrokerageIdentity(brokerageSlug: String): PublicBrokerageIdentityState!
         customerShowingHistory(brokerageSlug: String!, id: ID): [CustomerShowing!]!
         customerInquiryHistory(brokerageSlug: String!): [CustomerInquiry!]!
+        customerPaymentHistory(brokerageSlug: String!): [CustomerPayment!]!
         customerSavedProperties(brokerageSlug: String!): [CustomerSavedProperty!]!
         customerSavedHomes(brokerageSlug: String!): [PublicRealEstateListing!]!
         publicRealEstateListings(brokerageSlug: String!, filters: PublicRealEstateListingFilters, take: Int = 24, skip: Int = 0): [PublicRealEstateListing!]!
@@ -12020,6 +12222,7 @@ function extendGraphqlSchema(baseSchema) {
         reconcilePaymentCommand(paymentId: ID!): PaymentCommandResult!
         refundPaymentCommand(paymentId: ID!): PaymentCommandResult!
         submitListingInquiry(data: SubmitListingInquiryInput!): SubmitListingInquiryResult!
+        submitSellerInquiry(data: SubmitSellerInquiryInput!): SubmitListingInquiryResult!
         requestPropertyShowing(data: RequestPropertyShowingInput!): RequestPropertyShowingResult!
         transitionLeadStatus(data: OperatorTransitionInput!): OperatorTransitionResult!
         transitionPropertyStatus(data: OperatorTransitionInput!): OperatorTransitionResult!
@@ -12057,6 +12260,7 @@ function extendGraphqlSchema(baseSchema) {
         createTransactionExportManifestCommand(data: CreateTransactionExportManifestInput!): OperatorCommandResult!
         inviteBrokerageMemberCommand(data: InviteBrokerageMemberInput!): OperatorCommandResult!
         suspendBrokerageMemberCommand(data: SuspendBrokerageMemberInput!): OperatorCommandResult!
+        changeBrokerageMemberRoleCommand(data: ChangeBrokerageMemberRoleInput!): OperatorCommandResult!
         updateDealFinancialTermsCommand(data: UpdateDealFinancialTermsInput!): OperatorCommandResult!
         updateDealNextStepCommand(data: UpdateDealNextStepInput!): OperatorCommandResult!
         completeShowingWithFeedback(data: CompleteShowingWithFeedbackInput!): OperatorCommandResult!
@@ -12081,6 +12285,7 @@ function extendGraphqlSchema(baseSchema) {
         publicBrokerageIdentity,
         customerShowingHistory,
         customerInquiryHistory,
+        customerPaymentHistory,
         customerSavedProperties,
         customerSavedHomes,
         publicRealEstateListings,
@@ -12107,11 +12312,20 @@ function extendGraphqlSchema(baseSchema) {
         reconcilePaymentCommand,
         refundPaymentCommand,
         submitListingInquiry,
+        submitSellerInquiry,
         requestPropertyShowing,
         transitionLeadStatus,
         transitionPropertyStatus,
-        transitionShowingStatus,
-        reviewShowingCommand,
+        transitionShowingStatus: async (root, args, context) => {
+          const result = await transitionShowingStatus(root, args, context);
+          const kind = showingEmailKind(args?.data?.status);
+          return kind ? notifyShowingChange(context, kind, result) : result;
+        },
+        reviewShowingCommand: async (root, args, context) => {
+          const result = await reviewShowingCommand(root, args, context);
+          const kind = showingEmailKind(args?.data?.status);
+          return kind ? notifyShowingChange(context, kind, result) : result;
+        },
         transitionOpenHouseStatus,
         transitionOfferStatus,
         transitionDealStage,
@@ -12144,10 +12358,11 @@ function extendGraphqlSchema(baseSchema) {
         createTransactionExportManifestCommand,
         inviteBrokerageMemberCommand,
         suspendBrokerageMemberCommand,
+        changeBrokerageMemberRoleCommand,
         updateDealFinancialTermsCommand,
         updateDealNextStepCommand,
         completeShowingWithFeedback,
-        rescheduleShowingCommand,
+        rescheduleShowingCommand: async (root, args, context) => notifyShowingChange(context, "moved", await rescheduleShowingCommand(root, args, context)),
         scheduleShowingForLeadCommand,
         addLeadActivityCommand,
         resolveDuplicateLeadCommand,
@@ -12166,96 +12381,7 @@ function extendGraphqlSchema(baseSchema) {
 }
 
 // features/keystone/lib/mail.ts
-var import_nodemailer = require("nodemailer");
-
-// features/keystone/lib/email-layout.ts
-var SUPPORT_EMAIL = "hello@real-estate.openship.org";
-var FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
-var C = {
-  canvas: "#f4f4f5",
-  card: "#ffffff",
-  text: "#18181b",
-  muted: "#52525b",
-  subtle: "#71717a",
-  line: "#e4e4e7",
-  panel: "#fafafa",
-  button: "#18181b",
-  buttonText: "#ffffff",
-  link: "#18181b"
-};
-var escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-function storeNameFromEnv(fallback = "Real Estate") {
-  const match = /^\s*"?([^"<]+?)"?\s*</.exec(process.env.SMTP_FROM || "");
-  return match?.[1]?.trim() || fallback;
-}
-var p = (html, style = "") => `<p class="em-text" style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:24px;color:${C.text};${style}">${html}</p>`;
-var emailParagraph = p;
-var emailMuted = (html) => `<p class="em-muted" style="margin:0 0 16px;font-family:${FONT};font-size:14px;line-height:22px;color:${C.muted};">${html}</p>`;
-function emailButton(label, href) {
-  return `<table role="presentation" border="0" cellspacing="0" cellpadding="0" style="margin:8px 0 24px;">
-<tr><td class="em-btn" align="center" bgcolor="${C.button}" style="border-radius:8px;background:${C.button};">
-<a class="em-btn-a" href="${escapeHtml(href)}" target="_blank" style="display:inline-block;padding:14px 28px;font-family:${FONT};font-size:16px;font-weight:600;line-height:20px;color:${C.buttonText};text-decoration:none;border-radius:8px;">${escapeHtml(label)}</a>
-</td></tr></table>`;
-}
-function emailLayout(input) {
-  const store = escapeHtml(input.storeName || storeNameFromEnv());
-  const support = escapeHtml(input.supportEmail || SUPPORT_EMAIL);
-  return `<!DOCTYPE html>
-<html lang="en" xmlns="http://www.w3.org/1999/xhtml">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="x-apple-disable-message-reformatting">
-<meta name="color-scheme" content="light dark">
-<meta name="supported-color-schemes" content="light dark">
-<title>${escapeHtml(input.title)}</title>
-<style>
-:root { color-scheme: light dark; supported-color-schemes: light dark; }
-body { margin:0; padding:0; -webkit-text-size-adjust:100%; }
-a { color:${C.link}; }
-@media (max-width: 620px) { .em-pad { padding-left:20px !important; padding-right:20px !important; } }
-@media (prefers-color-scheme: dark) {
-  .em-canvas { background:#09090b !important; }
-  .em-card { background:#18181b !important; border-color:#27272a !important; }
-  .em-text { color:#fafafa !important; }
-  .em-muted { color:#a1a1aa !important; }
-  .em-line { border-color:#3f3f46 !important; }
-  .em-panel { background:#27272a !important; border-color:#3f3f46 !important; color:#fafafa !important; }
-  .em-btn { background:#fafafa !important; }
-  .em-btn-a { color:#18181b !important; }
-  .em-link { color:#fafafa !important; }
-}
-[data-ogsc] .em-text { color:#fafafa !important; }
-[data-ogsc] .em-muted { color:#a1a1aa !important; }
-[data-ogsb] .em-canvas { background:#09090b !important; }
-[data-ogsb] .em-card { background:#18181b !important; }
-</style>
-</head>
-<body class="em-canvas" style="margin:0;padding:0;background:${C.canvas};">
-${input.preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">${escapeHtml(input.preheader)}</div>` : ""}
-<table role="presentation" class="em-canvas" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="${C.canvas}" style="background:${C.canvas};">
-<tr><td align="center" style="padding:24px 12px;">
-<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="max-width:600px;">
-<tr><td class="em-pad" style="padding:8px 32px 20px;font-family:${FONT};font-size:18px;line-height:24px;font-weight:700;letter-spacing:-0.01em;"><span class="em-text" style="color:${C.text};">${store}</span></td></tr>
-<tr><td class="em-card" bgcolor="${C.card}" style="background:${C.card};border:1px solid ${C.line};border-radius:12px;">
-<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0">
-<tr><td class="em-pad" style="padding:32px 32px 16px;">
-<h1 class="em-text" style="margin:0 0 16px;font-family:${FONT};font-size:24px;line-height:32px;font-weight:700;letter-spacing:-0.02em;color:${C.text};">${escapeHtml(input.title)}</h1>
-${input.body}
-</td></tr>
-</table>
-</td></tr>
-<tr><td class="em-pad" style="padding:20px 32px 8px;font-family:${FONT};font-size:13px;line-height:20px;color:${C.subtle};">
-<span class="em-muted" style="color:${C.subtle};">${input.footerNote ? `${input.footerNote}<br>` : ""}Questions? Email <a class="em-link" href="mailto:${support}" style="color:${C.muted};text-decoration:underline;">${support}</a>.<br>${store}</span>
-</td></tr>
-</table>
-</td></tr>
-</table>
-</body>
-</html>`;
-}
-
-// features/keystone/lib/mail.ts
+var import_nodemailer2 = require("nodemailer");
 function getBaseUrlForEmails() {
   if (process.env.SMTP_STORE_LINK) {
     return process.env.SMTP_STORE_LINK;
@@ -12263,7 +12389,7 @@ function getBaseUrlForEmails() {
   console.warn("SMTP_STORE_LINK not set. Please add SMTP_STORE_LINK to your environment variables for email links to work properly.");
   return "";
 }
-var transport = (0, import_nodemailer.createTransport)({
+var transport2 = (0, import_nodemailer2.createTransport)({
   // @ts-ignore
   host: process.env.SMTP_HOST,
   port: process.env.SMTP_PORT,
@@ -12283,7 +12409,7 @@ ${emailMuted("If you did not request this, you can safely ignore this email. You
 }
 async function sendPasswordResetEmail(resetToken, to, baseUrl, resetPath) {
   const frontendUrl = baseUrl || getBaseUrlForEmails();
-  const info = await transport.sendMail({
+  const info = await transport2.sendMail({
     to,
     from: process.env.SMTP_FROM,
     subject: "Reset your password",
@@ -12292,7 +12418,7 @@ async function sendPasswordResetEmail(resetToken, to, baseUrl, resetPath) {
     })
   });
   if (process.env.MAIL_USER?.includes("ethereal.email")) {
-    console.log(`\u{1F4E7} Message Sent!  Preview it at ${(0, import_nodemailer.getTestMessageUrl)(info)}`);
+    console.log(`\u{1F4E7} Message Sent!  Preview it at ${(0, import_nodemailer2.getTestMessageUrl)(info)}`);
   }
 }
 
@@ -12424,7 +12550,7 @@ function s3ForcePathStyle(endpoint2) {
 }
 
 // features/keystone/database-url.ts
-var POOL_SIZES = { web: 15, worker: 5 };
+var POOL_SIZES = { web: 5, worker: 2 };
 var OVERRIDE_ENV = {
   web: "DATABASE_CONNECTION_LIMIT",
   worker: "DATABASE_CONNECTION_LIMIT_WORKER"
@@ -12437,9 +12563,15 @@ function pooledDatabaseUrl(url, role5 = "web") {
   } catch {
     return url;
   }
-  if (parsed.searchParams.has("connection_limit")) return url;
+  if (!parsed.searchParams.has("statement_cache_size")) parsed.searchParams.set("statement_cache_size", "0");
+  let options = parsed.searchParams.get("options") ?? "";
+  if (!/\bjit\s*=/.test(options)) options = `${options} -c jit=off`.trim();
+  if (!/\bidle_session_timeout\s*=/.test(options)) options = `${options} -c idle_session_timeout=60000`.trim();
+  parsed.searchParams.set("options", options);
+  if (!parsed.searchParams.has("max_idle_connection_lifetime")) parsed.searchParams.set("max_idle_connection_lifetime", "30");
+  if (!parsed.searchParams.has("pool_timeout")) parsed.searchParams.set("pool_timeout", "20");
   const override = Number(process.env[OVERRIDE_ENV[role5]]);
-  parsed.searchParams.set("connection_limit", String(Number.isInteger(override) && override > 0 ? override : POOL_SIZES[role5]));
+  if (!parsed.searchParams.has("connection_limit")) parsed.searchParams.set("connection_limit", String(Number.isInteger(override) && override > 0 ? override : POOL_SIZES[role5]));
   return parsed.toString();
 }
 
@@ -12617,6 +12749,19 @@ var keystone_default = withAuth(
         secretAccessKey,
         endpoint,
         signed: { expiry: 5e3 },
+        forcePathStyle: s3ForcePathStyle(endpoint)
+      },
+      // Signed client agreements: same bucket, private, reachable only through short-lived signed links.
+      agreement_files: {
+        kind: "s3",
+        type: "file",
+        bucketName,
+        region,
+        accessKeyId,
+        secretAccessKey,
+        endpoint,
+        pathPrefix: "agreements/",
+        signed: { expiry: 600 },
         forcePathStyle: s3ForcePathStyle(endpoint)
       }
     },

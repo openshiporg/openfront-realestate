@@ -12,9 +12,9 @@ import { commandText as clean } from '../../lib/date-time'
 
 const PROVIDER_QUERY = 'id code name isInstalled credentials createPaymentFunction capturePaymentFunction refundPaymentFunction getPaymentStatusFunction generatePaymentLinkFunction handleWebhookFunction brokerage { id status }'
 const PAYMENT_QUERY = `id purpose status amountMinor currency providerPaymentId providerPaymentIntentId idempotencyKey accessToken payerName payerEmail checkoutUrl paidAt refundedMinor
-  brokerage { id name slug status } paymentProvider { id } property { id title } lead { id name email } deal { id }`
+  brokerage { id name slug status } paymentProvider { id } property { id title } lead { id name email } deal { id } customer { id }`
 
-const asPayment = (value: any) => value as { idempotencyKey: string; id: string; purpose: PaymentPurpose; status: PaymentStatus; amountMinor: number; currency: string; providerPaymentId: string | null; providerPaymentIntentId: string | null; accessToken: string; payerName: string | null; payerEmail: string | null; checkoutUrl: string | null; paidAt: string | null; refundedMinor: number | null; brokerage: { id: string; name: string; slug: string; status: string }; paymentProvider: { id: string } | null; property: { id: string; title: string } | null; lead: { id: string; name: string; email: string } | null; deal: { id: string } | null }
+const asPayment = (value: any) => value as { idempotencyKey: string; id: string; purpose: PaymentPurpose; status: PaymentStatus; amountMinor: number; currency: string; providerPaymentId: string | null; providerPaymentIntentId: string | null; accessToken: string; payerName: string | null; payerEmail: string | null; checkoutUrl: string | null; paidAt: string | null; refundedMinor: number | null; brokerage: { id: string; name: string; slug: string; status: string }; paymentProvider: { id: string } | null; property: { id: string; title: string } | null; lead: { id: string; name: string; email: string } | null; deal: { id: string } | null; customer: { id: string } | null }
 
 function validToken(token: unknown): token is string {
   return typeof token === 'string' && /^[A-Za-z0-9_-]{20,80}$/.test(token)
@@ -40,6 +40,25 @@ async function onlineProvider(context: Context, brokerageId: string) {
   })
   const usable = [...providers].filter((provider: any) => provider.createPaymentFunction !== 'manual' && isPaymentProviderConfigured(provider))
   return usable.find((provider: any) => String(provider.code).startsWith('pp_stripe')) || usable[0] || null
+}
+
+/**
+ * The signed-in storefront account for this brokerage, or null. Staff (anyone holding a brokerage
+ * membership) and accounts registered with another brokerage are never treated as the payer.
+ */
+async function storefrontCustomerId(context: Context, brokerageId: string) {
+  const id = context.session?.itemId
+  if (!id) return null
+  const user: any = await context.sudo().query.User.findOne({ where: { id: String(id) }, query: 'id activeBrokerage { id } brokerageMemberships(take: 1) { id }' })
+  return user && user.activeBrokerage?.id === brokerageId && !user.brokerageMemberships?.length ? String(user.id) : null
+}
+
+/** Files an unclaimed payment under the signed-in account that is paying it, so it shows in their account. */
+async function claimForCustomer(context: Context, payment: ReturnType<typeof asPayment>) {
+  if (payment.customer?.id) return
+  const customerId = await storefrontCustomerId(context, payment.brokerage.id)
+  if (!customerId) return
+  await context.sudo().db.Payment.updateOne({ where: { id: payment.id }, data: { customer: { connect: { id: customerId } } } })
 }
 
 async function loadByToken(context: Context, token: unknown) {
@@ -111,6 +130,7 @@ async function reconcile(context: Context, payment: ReturnType<typeof asPayment>
 export async function reconcilePaymentByToken(_root: unknown, { token }: { token: string }, context: Context) {
   const payment = await loadByToken(context, token)
   if (!payment) return null
+  await claimForCustomer(context, payment)
   return publicView(await reconcile(context, payment, `return:${Date.now()}`))
 }
 
@@ -118,6 +138,7 @@ export async function reconcilePaymentByToken(_root: unknown, { token }: { token
 export async function beginPaymentCheckout(_root: unknown, { token }: { token: string }, context: Context) {
   const payment = await loadByToken(context, token)
   if (!payment) return { ok: false, message: 'This payment link is not valid.', url: null, token: null }
+  await claimForCustomer(context, payment)
   const settled = await reconcile(context, payment, `begin:${Date.now()}`)
   if (settled.status === 'captured') return { ok: true, message: publicStatusMessage('captured'), url: null, token: settled.accessToken }
   if (!['pending', 'failed'].includes(settled.status)) return { ok: false, message: publicStatusMessage(settled.status), url: null, token: settled.accessToken }
@@ -187,6 +208,7 @@ export async function startApplicationFeeCheckout(root: unknown, { data }: { dat
   const identityKey = leadIdentityKey(email, phone)
   const lead: any = identityKey ? (await sudo.query.Lead.findMany({ where: { identityKey: { equals: identityKey }, property: { id: { equals: propertyId } }, status: { notIn: ['closed', 'lost'] } }, orderBy: [{ createdAt: 'asc' }], take: 1, query: 'id' }))[0] : null
   if (!lead) return fail('We could not record your application. Please try again.')
+  const customerId = await storefrontCustomerId(context, property.brokerage.id)
 
   const payment = await context.transaction(async tx => {
     const scoped = tx.sudo()
@@ -204,6 +226,7 @@ export async function startApplicationFeeCheckout(root: unknown, { data }: { dat
         purpose: 'application_fee', status: 'pending', amountMinor: fee, currency: 'USD',
         idempotencyKey: `application_fee:${lead.id}:${propertyId}:${token.slice(0, 12)}`, accessToken: token,
         payerName: name, payerEmail: email,
+        ...(customerId ? { customer: { connect: { id: customerId } } } : {}),
       },
       query: 'id',
     })
@@ -212,6 +235,24 @@ export async function startApplicationFeeCheckout(root: unknown, { data }: { dat
 
   if (payment.already) return { ok: true, message: 'Your application fee is already paid.', url: null, token: payment.token }
   return beginPaymentCheckout(root, { token: payment.token }, context)
+}
+
+/** The signed-in shopper's own payments, newest first. Ownership is the session account, never an email match. */
+export async function customerPaymentHistory(_root: unknown, { brokerageSlug }: { brokerageSlug: string }, context: Context) {
+  const actor = context.session?.itemId
+  if (!actor) throw new Error('Sign in to view your payments.')
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(brokerageSlug) || brokerageSlug.length > 80) throw new Error('Payments unavailable.')
+  const rows = await context.sudo().query.Payment.findMany({
+    where: { customer: { id: { equals: String(actor) } }, brokerage: { slug: { equals: brokerageSlug }, status: { equals: 'active' } } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100,
+    query: 'id purpose status amountMinor currency accessToken paidAt createdAt property { title slug }',
+  })
+  const labels: Record<string, string> = { application_fee: 'Rental application fee', holding_deposit: 'Holding deposit', rent: 'Rent', agent_fee: 'Agent fee' }
+  return rows.map((row: any) => ({
+    id: row.id, token: row.accessToken, purpose: labels[row.purpose] || 'Payment', status: row.status,
+    amountMinor: row.amountMinor, currency: row.currency, paidAt: row.paidAt || null, requestedAt: row.createdAt,
+    listingTitle: row.property?.title || '', listingSlug: row.property?.slug || '', canPay: ['pending', 'failed'].includes(row.status),
+  }))
 }
 
 // ── Staff commands ────────────────────────────────────────────────────────────

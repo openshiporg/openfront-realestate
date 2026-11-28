@@ -33,6 +33,15 @@ export async function getCustomerInquiries() {
   return result.success ? { items: result.data.customerInquiryHistory, error: null } : { items: [] as CustomerInquiry[], error: 'Your questions could not be loaded.' }
 }
 
+export type CustomerPayment = { id: string; token: string; purpose: string; status: string; amountMinor: number; currency: string; paidAt: string | null; requestedAt: string; listingTitle: string; listingSlug: string; canPay: boolean }
+
+export async function getCustomerPayments() {
+  const brokerageSlug = await getStorefrontBrokerageSlug()
+  if (!brokerageSlug) return { items: [] as CustomerPayment[], error: 'Your payments could not be loaded.' }
+  const result = await keystoneClient<{ customerPaymentHistory: CustomerPayment[] }>(`query CustomerPayments($brokerageSlug: String!) { customerPaymentHistory(brokerageSlug: $brokerageSlug) { id token purpose status amountMinor currency paidAt requestedAt listingTitle listingSlug canPay } }`, { brokerageSlug }, { cache: 'no-store' })
+  return result.success ? { items: result.data.customerPaymentHistory, error: null } : { items: [] as CustomerPayment[], error: 'Your payments could not be loaded.' }
+}
+
 export type AccountState = { message: string; email?: string }
 export type ProfileState = { ok: boolean; message: string }
 
