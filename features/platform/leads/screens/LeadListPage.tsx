@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { formatMoney as exactMoney, moneyToMinor } from '@/features/lib/money'
 import { DataTable, EmptyState, ErrorBanner, Pager, PlatformPage, SearchField, StatusCell, Td, rowActionLineClass, rowActionsBlockClass } from '../../components/PlatformUI'
 import { FilterTabs } from '../../listings/components/FilterTabs'
-import { getLeadDuplicateGroups, getPlatformLeads, getShowingRequestViewer, type LeadStats, type PlatformLead } from '../actions/leads'
+import { getPlatformLeads, getShowingRequestViewer, type LeadStats, type PlatformLead } from '../actions/leads'
 import { OriginalShowingRecovery } from '../components/PendingShowingForms'
 import { DuplicateLeadResolver } from '../components/DuplicateLeadResolver'
 import { NewLeadDrawer } from '../components/NewLeadDrawer'
@@ -127,12 +127,14 @@ export async function LeadListPage({ searchParams }: PageProps) {
   const q = typeof params.q === 'string' ? params.q : ''
   const after = cursorParam(params.after)
   const before = cursorParam(params.before)
-  const [{ leads, stats, error, pageInfo }, viewer, { groups: duplicateGroups, error: duplicateError }, options] = await Promise.all([
+  // The list and the duplicates come from one request: asking twice doubled the load time.
+  const [{ leads, stats, error, pageInfo, duplicateGroups: found }, viewer, options] = await Promise.all([
     getPlatformLeads(status, q, after, before),
     getShowingRequestViewer(),
-    getLeadDuplicateGroups(),
     getDealOptions(),
   ])
+  const duplicateGroups = found || []
+  const duplicateError = !error && !found ? 'Please refresh and try again.' : null
 
   const tabItems = tabs.map((tab) => ({
     label: tab.label,

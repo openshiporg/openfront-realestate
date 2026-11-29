@@ -32,17 +32,26 @@ async function validHeader(context: Context, value: unknown): Promise<LeadHeader
     || !(value.assignedAgent === null || (record(value.assignedAgent) && typeof value.assignedAgent.id === 'string' && value.assignedAgent.id))) return null
   const header = value as LeadHeader
   if (!scope.managesAll && header.assignedAgent?.id !== scope.actorId) return null
-  if (header.assignedAgent) {
+  if (header.assignedAgent && !(await agentInBrokerage(context, header.assignedAgent.id, scope.brokerageId))) return null
+  return header
+}
+/** One lookup per agent per request: a lead list repeats the same few agents on every row. */
+const agentChecks = new WeakMap<Context, Map<string, Promise<boolean>>>()
+function agentInBrokerage(context: Context, agentId: string, brokerageId: string) {
+  let seen = agentChecks.get(context)
+  if (!seen) agentChecks.set(context, seen = new Map())
+  let check = seen.get(agentId)
+  if (!check) seen.set(agentId, check = (async () => {
     // Native Lead READ policy allows managers to triage suspended-assignee Leads.
     // Verify current tenant association, not new-appointment active-agent authority;
     // the ordinary User query still withholds an unauthorized/inactive profile.
-    const agent = await context.sudo().query.User.findOne({ where: { id: header.assignedAgent.id }, query: `id
-      brokerageMemberships(where: { brokerage: { id: { equals: ${JSON.stringify(scope.brokerageId)} } } }, take: 1) { brokerage { id status } }` })
-    if (agent?.id !== header.assignedAgent.id || !Array.isArray(agent.brokerageMemberships)
-      || agent.brokerageMemberships.length !== 1 || agent.brokerageMemberships[0]?.brokerage?.id !== scope.brokerageId
-      || agent.brokerageMemberships[0]?.brokerage?.status !== 'active') return null
-  }
-  return header
+    const agent = await context.sudo().query.User.findOne({ where: { id: agentId }, query: `id
+      brokerageMemberships(where: { brokerage: { id: { equals: ${JSON.stringify(brokerageId)} } } }, take: 1) { brokerage { id status } }` })
+    return agent?.id === agentId && Array.isArray(agent.brokerageMemberships)
+      && agent.brokerageMemberships.length === 1 && agent.brokerageMemberships[0]?.brokerage?.id === brokerageId
+      && agent.brokerageMemberships[0]?.brokerage?.status === 'active'
+  })())
+  return check
 }
 export async function scopedLeadHeader(context: Context, id: string) {
   if (!id || id.length > 200) return null
@@ -51,11 +60,21 @@ export async function scopedLeadHeader(context: Context, id: string) {
   return validHeader(context, row)
 }
 
+const PRIVATE_LEAD = `id brokerage { id }
+    name email phone status intent source message lastContactedAt createdAt updatedAt
+    property { id title slug city state price listingType } assignedAgent { id name email } showingsCount`
 async function privateLead(context: Context, header: LeadHeader) {
   // Ordinary List/related field access stays authoritative for private profiles.
-  const row = await context.query.Lead.findOne({ where: { id: header.id }, query: `id brokerage { id }
-    name email phone status intent source message lastContactedAt createdAt updatedAt
-    property { id title slug city state price listingType } assignedAgent { id name email } showingsCount` })
+  return shapePrivateLead(context, header, await context.query.Lead.findOne({ where: { id: header.id }, query: PRIVATE_LEAD }))
+}
+/** The same read and the same checks as privateLead, for a page of leads in one query. */
+async function privateLeads(context: Context, headers: LeadHeader[]) {
+  if (!headers.length) return []
+  const rows = await context.query.Lead.findMany({ where: { id: { in: headers.map(header => header.id) } }, take: headers.length, query: PRIVATE_LEAD })
+  const byId = new Map(rows.map(row => [row.id, row]))
+  return headers.map(header => shapePrivateLead(context, header, byId.get(header.id)))
+}
+function shapePrivateLead(context: Context, header: LeadHeader, row: any) {
   if (!row || row.id !== header.id || row.brokerage?.id !== header.brokerage.id) throw new Error('Lead detail unavailable.')
   if (row.property && row.property.id !== header.property?.id) throw new Error('Lead detail unavailable.')
   if (row.assignedAgent && row.assignedAgent.id !== header.assignedAgent?.id) throw new Error('Lead detail unavailable.')
@@ -101,8 +120,12 @@ async function activities(context: Context, header: LeadHeader, take: number, be
     if (!validActivityHeader(row, header, scope.brokerageId)) throw new Error('Lead history unavailable.')
   }
   const items = []
-  for (const candidate of rows.slice(0, take)) {
-    const row = await context.query.LeadActivity.findOne({ where: { id: candidate.id }, query: 'id activityType direction channel subject body occurredAt brokerage { id } lead { id } agent { id name email }' })
+  const page = rows.slice(0, take)
+  const details = page.length ? await context.query.LeadActivity.findMany({ where: { id: { in: page.map(row => row.id) } }, take: page.length,
+    query: 'id activityType direction channel subject body occurredAt brokerage { id } lead { id } agent { id name email }' }) : []
+  const detailById = new Map(details.map(row => [row.id, row]))
+  for (const candidate of page) {
+    const row = detailById.get(candidate.id)
     if (!row || row.id !== candidate.id || row.lead?.id !== header.id || row.brokerage?.id !== scope.brokerageId || row.occurredAt !== candidate.occurredAt || (row.agent && row.agent.id !== candidate.agent?.id)) throw new Error('Lead history unavailable.')
     items.push({ id: row.id, activityType: row.activityType, direction: row.direction, channel: row.channel,
       subject: row.subject, body: row.body, occurredAt: row.occurredAt, agent: row.agent ? { id: row.agent.id, name: row.agent.name, email: row.agent.email } : null })
@@ -166,13 +189,17 @@ export async function leadWorkspace(args: Args, context: Context) {
     const selected = rows.slice(0, take)
     if (cursor && !selected.length) throw new Error(INVALID_LEAD_CURSOR)
     if (backward) selected.reverse()
-    const items = []
+    const headers: LeadHeader[] = []
     for (const row of selected) {
       const header = await validHeader(scoped, row)
       if (!header) throw new Error('Lead workspace unavailable.')
-      const lead = await privateLead(scoped, header)
+      headers.push(header)
+    }
+    const leads = await privateLeads(scoped, headers)
+    const items = []
+    for (const [index, header] of headers.entries()) {
       const history = await activities(scoped, header, 5)
-      items.push({ ...lead, activities: history.items })
+      items.push({ ...leads[index], activities: history.items })
     }
     const sample = await scoped.query.Lead.findMany({ where: leadWhere(scoped), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 500, query: 'id status identityKey' })
     const buckets = new Map<string, string[]>()

@@ -77,6 +77,8 @@ export type GetLeadsResult = {
   leads: PlatformLead[]
   stats: LeadStats | null
   error: string | null
+  /** Possible duplicates across the brokerage, from the same request as the list. Null when they could not be read. */
+  duplicateGroups: LeadDuplicateGroup[] | null
 }
 
 export type LeadDuplicateCandidate = {
@@ -149,12 +151,12 @@ async function contactWorkspace(status = 'all', q = '', after?: string, before?:
 
 export async function getPlatformLeads(status?: string, q?: string, after?: string, before?: string): Promise<GetLeadsResult> {
   const [response, extraCounts] = await Promise.all([contactWorkspace(status, q, after, before), leadStatusCounts()])
-  if (!response.success) return { leads: [], stats: null, pageInfo: null, viewer: null, error: 'Leads could not be loaded. Please try again.' }
+  if (!response.success) return { leads: [], stats: null, pageInfo: null, viewer: null, duplicateGroups: null, error: 'Leads could not be loaded. Please try again.' }
   const projection = readLeadListProjection(response.data)
   const page = readLeadPageInfo(response.data)
-  if (!projection || !page || projection.items.some(item => !['available', 'restricted'].includes(String(item.activityAccess)))) return { leads: [], stats: null, error: 'Leads could not be loaded. Please refresh and try again.', pageInfo: null, viewer: null }
+  if (!projection || !page || projection.items.some(item => !['available', 'restricted'].includes(String(item.activityAccess)))) return { leads: [], stats: null, duplicateGroups: null, error: 'Leads could not be loaded. Please refresh and try again.', pageInfo: null, viewer: null }
   return {
-    leads: projection.items, ...page,
+    leads: projection.items, ...page, duplicateGroups: readLeadDuplicateGroups(response.data),
     // Every tab carries a count or none does: without the extra counts the tabs show no numbers.
     stats: { total: projection.stats.total, new: projection.stats.new, hot: projection.stats.qualified, tourScheduled: projection.stats.tourScheduled, offer: projection.stats.offer, attemptedContact: extraCounts?.attemptedContact ?? null, closed: extraCounts?.closed ?? null, lost: extraCounts?.lost ?? null, stale: 0 },
     error: null,
@@ -186,14 +188,6 @@ export async function verifyRetainedShowing(encoded: string): Promise<LeadQuickA
   return verifyOwnedShowingSchedule(pending.request, {
     request: (query, variables) => keystoneClient<unknown>(query, variables, { cache: 'no-store' }), revalidate: revalidatePath,
   })
-}
-
-export async function getLeadDuplicateGroups(): Promise<{ groups: LeadDuplicateGroup[]; error: string | null }> {
-  const response = await contactWorkspace()
-  if (!response.success) return { groups: [], error: response.error || 'Duplicates could not be loaded.' }
-  const groups = readLeadDuplicateGroups(response.data)
-  if (!groups) return { groups: [], error: 'Duplicates could not be loaded. Please refresh and try again.' }
-  return { groups, error: null }
 }
 
 export async function updateLeadStatus(_prevState: LeadQuickActionState, formData: FormData): Promise<LeadQuickActionState> {
