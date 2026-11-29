@@ -101,6 +101,42 @@ function validActivityHeader(row: unknown, header: LeadHeader, brokerageId: stri
       && (row.property === null || (record(row.property) && row.showing.property.id === row.property.id))))
 }
 
+/** The newest `take` activities for each lead on a page, read in two queries for the whole page (one query pair per lead made the list slow).
+ * Same checks and same result as activities() per lead; a lead whose rows may have been cut off by the page cap is read on its own. */
+async function recentActivities(context: Context, headers: LeadHeader[], take: number) {
+  const scope = actorScope(context), result = new Map<string, Awaited<ReturnType<typeof activities>>['items']>()
+  if (!scope.managesAll || !headers.length) return result
+  const cap = Math.min(headers.length * (take + 1) * 3, 1500)
+  const rows = await context.sudo().query.LeadActivity.findMany({
+    where: { brokerage: { id: { equals: scope.brokerageId } }, lead: { id: { in: headers.map(header => header.id) } } },
+    orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }], take: cap, query: ACTIVITY_HEADER })
+  const byLead = new Map<string, any[]>()
+  for (const row of rows) { const id = (row as any).lead?.id; byLead.set(id, [...(byLead.get(id) || []), row]) }
+  const pages = new Map<string, any[]>()
+  for (const header of headers) {
+    const own = byLead.get(header.id) || []
+    // The capped read may have missed older rows of a lead that shows fewer than a full page: read that lead alone.
+    if (rows.length >= cap && own.length < take) { result.set(header.id, (await activities(context, header, take)).items); continue }
+    // activities() validates take + 1 rows before it slices, so this does too.
+    for (const row of own.slice(0, take + 1)) if (!validActivityHeader(row, header, scope.brokerageId)) throw new Error('Lead history unavailable.')
+    pages.set(header.id, own.slice(0, take))
+  }
+  const ids = [...pages.values()].flat().map(row => row.id)
+  const details = ids.length ? await context.query.LeadActivity.findMany({ where: { id: { in: ids } }, take: ids.length,
+    query: 'id activityType direction channel subject body occurredAt brokerage { id } lead { id } agent { id name email }' }) : []
+  const detailById = new Map(details.map(row => [row.id, row]))
+  for (const header of headers) {
+    const page = pages.get(header.id)
+    if (!page) continue
+    result.set(header.id, page.map(candidate => {
+      const row = detailById.get(candidate.id)
+      if (!row || row.id !== candidate.id || row.lead?.id !== header.id || row.brokerage?.id !== scope.brokerageId || row.occurredAt !== candidate.occurredAt || (row.agent && row.agent.id !== candidate.agent?.id)) throw new Error('Lead history unavailable.')
+      return { id: row.id, activityType: row.activityType, direction: row.direction, channel: row.channel,
+        subject: row.subject, body: row.body, occurredAt: row.occurredAt, agent: row.agent ? { id: row.agent.id, name: row.agent.name, email: row.agent.email } : null }
+    }))
+  }
+  return result
+}
 async function activities(context: Context, header: LeadHeader, take: number, before?: string) {
   const scope = actorScope(context)
   // Match the existing LeadActivity OPERATION gate, not its unreachable assigned-only filter branch.
@@ -196,11 +232,8 @@ export async function leadWorkspace(args: Args, context: Context) {
       headers.push(header)
     }
     const leads = await privateLeads(scoped, headers)
-    const items = []
-    for (const [index, header] of headers.entries()) {
-      const history = await activities(scoped, header, 5)
-      items.push({ ...leads[index], activities: history.items })
-    }
+    const history = await recentActivities(scoped, headers, 5)
+    const items = headers.map((header, index) => ({ ...leads[index], activities: history.get(header.id) || [] }))
     const sample = await scoped.query.Lead.findMany({ where: leadWhere(scoped), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 500, query: 'id status identityKey' })
     const buckets = new Map<string, string[]>()
     for (const row of sample) if (row.identityKey && !['lost', 'closed'].includes(row.status)) buckets.set(row.identityKey, [...(buckets.get(row.identityKey) || []), row.id])
@@ -208,9 +241,11 @@ export async function leadWorkspace(args: Args, context: Context) {
     for (const [key, ids] of [...buckets].filter(([, ids]) => ids.length > 1).slice(0, 12)) {
       const candidates = []
       for (const id of ids) {
-        const header = await scopedLeadHeader(scoped, id)
+        // A lead already on this page was read and checked above; only the others need their own read.
+        const onPage = headers.findIndex(header => header.id === id)
+        const header = onPage >= 0 ? headers[onPage] : await scopedLeadHeader(scoped, id)
         if (!header) throw new Error('Duplicate scan unavailable.')
-        const lead = await privateLead(scoped, header)
+        const lead = onPage >= 0 ? leads[onPage] : await privateLead(scoped, header)
         candidates.push({ id: lead.id, name: lead.name, email: lead.email, phone: lead.phone, status: lead.status,
           source: lead.source, createdAt: lead.createdAt, assignedAgent: lead.assignedAgent, property: lead.property })
       }
