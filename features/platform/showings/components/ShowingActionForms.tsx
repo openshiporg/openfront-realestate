@@ -23,12 +23,9 @@ function useResultToast(state: ShowingActionState, leadId?: string) {
   useEffect(() => {
     if (!state.message || state.uncertain) return
     if (state.ok) { toast.success(state.message); return }
-    // A missing step gets a button that opens that step's form, with the client filled in.
-    const step = /buyer agreement|representation agreement/i.test(state.message) ? 'buyer-agreement' : /agent license/i.test(state.message) ? 'license' : null
-    if (step) {
-      const href = `/dashboard/platform/operations?section=agreements&add=${step}${leadId ? `&lead=${encodeURIComponent(leadId)}` : ''}`
-      toast.error(state.message, { duration: 15000, action: { label: step === 'license' ? 'Add license' : 'Add agreement', onClick: () => window.location.assign(href) } })
-    } else toast.error(state.message)
+    // A missing step is shown once, under the button, with a link to its form (StepNeeded): no pop-up on top of the page.
+    if (/buyer agreement|representation agreement|agent license/i.test(state.message)) return
+    toast.error(state.message)
   }, [state, leadId])
 }
 
