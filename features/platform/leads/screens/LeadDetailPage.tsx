@@ -80,7 +80,7 @@ export async function LeadDetailPage({ params, searchParams }: PageProps) {
                   </div>
                   <dl className="grid gap-3 border-t border-border pt-3 sm:grid-cols-3">
                     <Meta label="Listing">
-                      {lead.property ? <Link href={`/dashboard/properties/${encodeURIComponent(lead.property.id)}`} className="hover:underline">{lead.property.title || 'Listing'}</Link> : 'None'}
+                      {lead.property ? <Link href={`/dashboard/platform/listings/${encodeURIComponent(lead.property.id)}`} className="tap-link hover:underline">{lead.property.title || 'Listing'}</Link> : 'None'}
                     </Meta>
                     <Meta label="Price">{lead.property ? <span className="tabular-nums">{price(lead.property.price, lead.property.listingType)}</span> : '—'}</Meta>
                     <Meta label="Agent">{lead.assignedAgent ? lead.assignedAgent.name || 'Assigned' : 'Unassigned'}</Meta>

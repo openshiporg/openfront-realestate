@@ -122,7 +122,7 @@ export async function ListingDetailPage({ params }: { params: Promise<{ id: stri
               <ul className="space-y-2.5">
                 {leads.map(lead => (
                   <li key={lead.id}>
-                    <TitleLine as="h3" tone={leadStatusColors[lead.status] || 'zinc'} status={label(leadStatusLabels, lead.status)} headingClassName="text-sm"><Link href={`/dashboard/platform/leads/${lead.id}`} className="hover:underline">{lead.name}</Link></TitleLine>
+                    <TitleLine as="h3" tone={leadStatusColors[lead.status] || 'zinc'} status={label(leadStatusLabels, lead.status)} headingClassName="text-sm"><Link href={`/dashboard/platform/leads/${lead.id}`} className="tap-link hover:underline">{lead.name}</Link></TitleLine>
                     <p className="text-xs text-muted-foreground">{label(leadIntentLabels, lead.intent)} · <ViewerTime value={lead.createdAt} style="date" /></p>
                   </li>
                 ))}
@@ -135,7 +135,7 @@ export async function ListingDetailPage({ params }: { params: Promise<{ id: stri
               <ul className="space-y-2.5">
                 {showings.map(showing => (
                   <li key={showing.id}>
-                    <TitleLine as="h3" tone={showingStatusColors[showing.status] || 'zinc'} status={label(showingStatusLabels, showing.status)} headingClassName="text-sm"><Link href={`/dashboard/platform/showings/${showing.id}`} className="hover:underline"><ViewerTime value={showing.scheduledStart} style="datetime" timeZone={zone} /></Link></TitleLine>
+                    <TitleLine as="h3" tone={showingStatusColors[showing.status] || 'zinc'} status={label(showingStatusLabels, showing.status)} headingClassName="text-sm"><Link href={`/dashboard/platform/showings/${showing.id}`} className="tap-link hover:underline"><ViewerTime value={showing.scheduledStart} style="datetime" timeZone={zone} /></Link></TitleLine>
                     <p className="text-xs text-muted-foreground">{showing.lead?.name || 'No client'} · {label(showingTypeLabels, showing.showingType)}</p>
                   </li>
                 ))}

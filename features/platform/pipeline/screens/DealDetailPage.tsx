@@ -95,7 +95,7 @@ export async function DealDetailPage({ params }: { params: Promise<{ id: string 
     { key: 'documents', filled: filled(workspace.documents, workspace.disclosures), node: (
             <Panel title="Documents" actions={parents ? <div className="flex flex-wrap gap-1.5"><DocumentDrawer {...parents} /></div> : null}>
               <Rows items={workspace.documents} empty="No documents" render={doc => (
-                <Row title={doc.fileUrl ? <a href={doc.fileUrl} className="hover:underline">{doc.title}</a> : doc.title} status={doc.status} meta={[human(doc.documentType), doc.requiresSignature ? 'Needs signature' : ''].filter(Boolean).join(' · ')}>
+                <Row title={doc.fileUrl ? <a href={doc.fileUrl} className="tap-link hover:underline">{doc.title}</a> : doc.title} status={doc.status} meta={[human(doc.documentType), doc.requiresSignature ? 'Needs signature' : ''].filter(Boolean).join(' · ')}>
                   <DocumentAction documentId={doc.id} currentStatus={doc.status} />
                 </Row>
               )} />
@@ -215,14 +215,14 @@ export async function DealDetailPage({ params }: { params: Promise<{ id: string 
           </Panel>
           <Panel title="Client">
             {deal.lead ? <div className="space-y-1 text-sm">
-              <Link href={`/dashboard/platform/leads/${deal.lead.id}`} className="font-medium text-foreground hover:underline">{deal.lead.name}</Link>
+              <Link href={`/dashboard/platform/leads/${deal.lead.id}`} className="tap-link block font-medium text-foreground hover:underline">{deal.lead.name}</Link>
               {deal.lead.phone ? <a className="tap-link block hover:underline" href={`tel:${deal.lead.phone.replace(/[^+\d]/g, '')}`}>{deal.lead.phone}</a> : null}
               {deal.lead.email ? <a className="tap-link block break-all hover:underline" href={`mailto:${deal.lead.email}`}>{deal.lead.email}</a> : null}
             </div> : <p className="text-sm text-muted-foreground">No client</p>}
           </Panel>
           <Panel title="Listing">
             {deal.property ? <div className="text-sm">
-              <Link href={`/dashboard/platform/listings/${deal.property.id}`} className="font-medium text-foreground hover:underline">{deal.property.title}</Link>
+              <Link href={`/dashboard/platform/listings/${deal.property.id}`} className="tap-link block font-medium text-foreground hover:underline">{deal.property.title}</Link>
               <p className="text-muted-foreground">{[deal.property.city, deal.property.state].filter(Boolean).join(', ')} · {formatMoney(deal.property.price)}{deal.property.listingType === 'rent' ? '/mo' : ''}</p>
             </div> : <p className="text-sm text-muted-foreground">No listing</p>}
           </Panel>

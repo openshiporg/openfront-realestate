@@ -146,9 +146,9 @@ export async function TaskListPage({ searchParams }: { searchParams: Promise<{ s
                 ) : null}
                 {group.items.map(task => {
                   const related = [
-                    task.lead ? <Link key="lead" href={`/dashboard/platform/leads/${task.lead.id}`} className="hover:text-foreground hover:underline">{task.lead.name}</Link> : null,
-                    task.deal ? <Link key="deal" href={`/dashboard/platform/pipeline/${task.deal.id}`} className="hover:text-foreground hover:underline">{task.deal.title}</Link> : null,
-                    task.property ? <Link key="property" href={`/dashboard/platform/listings/${task.property.id}`} className="hover:text-foreground hover:underline">{task.property.title}</Link> : null,
+                    task.lead ? <Link key="lead" href={`/dashboard/platform/leads/${task.lead.id}`} className="tap-link hover:text-foreground hover:underline">{task.lead.name}</Link> : null,
+                    task.deal ? <Link key="deal" href={`/dashboard/platform/pipeline/${task.deal.id}`} className="tap-link hover:text-foreground hover:underline">{task.deal.title}</Link> : null,
+                    task.property ? <Link key="property" href={`/dashboard/platform/listings/${task.property.id}`} className="tap-link hover:text-foreground hover:underline">{task.property.title}</Link> : null,
                   ].filter(Boolean).flatMap((node, index) => index ? [' · ', node] : [node])
                   const meta = statusMeta[task.status] || { label: task.status, tone: 'zinc' as Tone }
                   return (
@@ -174,7 +174,7 @@ export async function TaskListPage({ searchParams }: { searchParams: Promise<{ s
           </DataTable>
         ) : (
           <EmptyState title={view === 'active' ? (scope === 'mine' ? 'No active tasks assigned to you' : 'No active tasks') : view === 'all' ? 'No tasks' : `No ${(statusMeta[view]?.label || view).toLowerCase()} tasks`}>
-            {scope === 'mine' && viewerId ? <Link href={tasksHref(view, 'everyone')} className="text-sm font-medium text-foreground underline-offset-2 hover:underline">Everyone’s tasks</Link> : null}
+            {scope === 'mine' && viewerId ? <Link href={tasksHref(view, 'everyone')} className="tap-link text-sm font-medium text-foreground underline-offset-2 hover:underline">Everyone’s tasks</Link> : null}
           </EmptyState>
         )}
       </div>

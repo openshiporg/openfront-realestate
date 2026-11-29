@@ -76,7 +76,7 @@ function LeadRow({ lead, viewer }: { lead: PlatformLead; viewer: OperatorViewer 
   return (
     <tr className="transition-colors hover:bg-muted/30">
       <Td className="min-w-0 py-2 sm:min-w-44">
-        <Link href={href} className="font-medium text-foreground underline-offset-2 hover:underline">{lead.name}</Link>
+        <Link href={href} className="tap-link font-medium text-foreground underline-offset-2 hover:underline">{lead.name}</Link>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 md:hidden">
           <StatusCell tone={leadStatusColors[lead.status] || 'zinc'}>{label(leadStatusLabels, lead.status)}</StatusCell>
           <ResponseClock since={waitingSince(lead)} waiting={waiting} className="text-xs" />

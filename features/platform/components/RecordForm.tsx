@@ -131,10 +131,10 @@ export function Choice({ name, label, options, defaultValue, required, wide, emp
 export function Toggle({ name, label, defaultChecked }: { name: string; label: string; defaultChecked?: boolean }) {
   const id = useId()
   return (
-    <div className="flex items-center gap-2 sm:col-span-2">
-      <input id={id} name={name} type="checkbox" value="true" defaultChecked={defaultChecked} className="size-4 rounded-[4px] border-input" />
-      <label htmlFor={id} className="text-sm text-foreground">{label}</label>
-    </div>
+    <label htmlFor={id} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-foreground sm:col-span-2 md:min-h-9">
+      <input id={id} name={name} type="checkbox" value="true" defaultChecked={defaultChecked} className="size-6 rounded-[4px] border-input md:size-4" />
+      {label}
+    </label>
   )
 }
 

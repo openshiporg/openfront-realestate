@@ -917,6 +917,8 @@
     .sf-search__area input, .sf-compact-search__field input, .sf-mortgage__inputs .sf-field, .sf-field, .sf-form input, .sf-form select, .sf-form textarea { font-size: 1rem; }
     .sf-account__bar .sf-tabs { width: 100%; }
     .sf-account .sf-link, .sf-auth__foot .sf-link { min-height: 2.75rem; }
+    /* Finger-size targets on phones and tablets: filter chips, Clear filters, the Apply link. */
+    .sf-tag, .sf-filters__actions .sf-link, .sf-agent-card__apply { min-height: 2.75rem; }
   }
   @media (prefers-reduced-motion: reduce) { .sf-mobile-nav { animation: none; } }
 
