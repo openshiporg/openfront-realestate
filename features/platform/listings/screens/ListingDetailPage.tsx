@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation'
 import { ArrowUpRight } from 'lucide-react'
 import { formatMoney } from '@/features/lib/money'
 import { ErrorBanner, Meta, Panel, PlatformPage, TitleLine, Track, trackItemClass, type Tone } from '../../components/PlatformUI'
-import { getViewerPermissions } from '../../lib/records'
+import { canChangeListing, getViewerPermissions } from '../../lib/records'
 import { label, leadIntentLabels, leadStatusColors, leadStatusLabels } from '../../leads/lib/labels'
 import { ViewerTime } from '@/features/dashboard/components/ViewerTime'
 import { stateTimeZone } from '@/features/lib/date-time'
@@ -36,6 +36,8 @@ export async function ListingDetailPage({ params }: { params: Promise<{ id: stri
   const address = [listing.addressLine1, listing.addressLine2, listing.city, [listing.state, listing.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ')
   const nextSort = media.reduce((max, item) => Math.max(max, item.sortOrder), 0) + 1
   const upcoming = openHouses.filter(item => item.status === 'scheduled')
+  // An agent sees every listing in the brokerage but changes only their own; the API refuses the rest.
+  const canChange = canChangeListing(viewer, listing.assignedAgent?.id)
 
   return (
     <PlatformPage
@@ -44,9 +46,11 @@ export async function ListingDetailPage({ params }: { params: Promise<{ id: stri
       meta={<>{address} · <span className="font-medium tabular-nums text-foreground">{price}</span></>}
       actions={<>
         {['active', 'coming_soon', 'pending'].includes(listing.status) ? <Link href={`/listings/${listing.slug}`} className={trackItemClass(false)}>Storefront <ArrowUpRight aria-hidden className="size-3.5" /></Link> : null}
-        <EditListingDrawer listing={listing} agents={agents} canAssign={viewer.canManagePeople} />
-        <span aria-hidden className="mx-0.5 hidden h-8 w-px bg-border sm:block" />
-        <ListingStatusTrack id={listing.id} title={listing.title} status={listing.status} listingType={listing.listingType} />
+        {canChange ? <>
+          <EditListingDrawer listing={listing} agents={agents} canAssign={viewer.canManagePeople} />
+          <span aria-hidden className="mx-0.5 hidden h-8 w-px bg-border sm:block" />
+          <ListingStatusTrack id={listing.id} title={listing.title} status={listing.status} listingType={listing.listingType} />
+        </> : null}
       </>}
     >
       <div className="grid gap-5 pb-16 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
@@ -72,7 +76,7 @@ export async function ListingDetailPage({ params }: { params: Promise<{ id: stri
             {listing.description || listing.shortDescription ? <p className="mt-4 whitespace-pre-line border-t border-border pt-4 text-sm text-foreground/90">{listing.description || listing.shortDescription}</p> : null}
           </Panel>
 
-          <Panel title={`Media (${media.length})`} actions={<Track><AddMediaDrawer propertyId={listing.id} nextSort={nextSort} /></Track>}>
+          <Panel title={`Media (${media.length})`} actions={canChange ? <Track><AddMediaDrawer propertyId={listing.id} nextSort={nextSort} /></Track> : null}>
             {media.length ? (
               <ul className="grid gap-3 sm:grid-cols-2">
                 {media.map(item => (
@@ -82,7 +86,7 @@ export async function ListingDetailPage({ params }: { params: Promise<{ id: stri
                       : <a href={item.url} className="flex aspect-[4/3] items-center justify-center bg-muted text-sm text-muted-foreground hover:underline">{label({ virtual_tour: 'Virtual tour', video: 'Video', document: 'Document' }, item.mediaType)}</a>}
                     <div className="space-y-2 p-3">
                       <TitleLine as="h3" status={item.isHero ? 'Cover' : `#${item.sortOrder}`} headingClassName="text-sm">{item.title}</TitleLine>
-                      <Track label={`${item.title} actions`}><MediaActions mediaId={item.id} propertyId={listing.id} sortOrder={item.sortOrder} isHero={item.isHero} /></Track>
+                      {canChange ? <Track label={`${item.title} actions`}><MediaActions mediaId={item.id} propertyId={listing.id} sortOrder={item.sortOrder} isHero={item.isHero} /></Track> : null}
                     </div>
                   </li>
                 ))}
@@ -90,7 +94,7 @@ export async function ListingDetailPage({ params }: { params: Promise<{ id: stri
             ) : <p className="text-sm text-muted-foreground">No media</p>}
           </Panel>
 
-          <Panel title="Open houses" actions={<Track><ScheduleOpenHouseDrawer propertyId={listing.id} agents={agents} /></Track>}>
+          <Panel title="Open houses" actions={canChange ? <Track><ScheduleOpenHouseDrawer propertyId={listing.id} agents={agents} /></Track> : null}>
             {openHouses.length ? (
               <ul className="divide-y divide-border">
                 {openHouses.map(item => (
@@ -99,7 +103,7 @@ export async function ListingDetailPage({ params }: { params: Promise<{ id: stri
                       <TitleLine as="h3" tone={openHouseTones[item.status] || 'zinc'} status={label({ scheduled: 'Scheduled', completed: 'Completed', cancelled: 'Cancelled' }, item.status)} headingClassName="text-sm">{item.title}</TitleLine>
                       <p className="text-sm text-muted-foreground"><ViewerTime value={item.startsAt} style="datetime" timeZone={zone} /> – <ViewerTime value={item.endsAt} style="datetime" timeZone={zone} />{item.hostAgent ? ` · ${item.hostAgent.name}` : ''}</p>
                     </div>
-                    {item.status === 'scheduled' ? <Track label={`${item.title} actions`}><OpenHouseActions openHouseId={item.id} /></Track> : null}
+                    {item.status === 'scheduled' && canChange ? <Track label={`${item.title} actions`}><OpenHouseActions openHouseId={item.id} /></Track> : null}
                   </li>
                 ))}
               </ul>

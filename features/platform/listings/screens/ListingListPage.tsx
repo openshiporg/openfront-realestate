@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { canChangeListing, getViewerPermissions } from '../../lib/records'
 import { cn } from '@/lib/utils'
 import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -55,7 +56,7 @@ function countCell(value: number | null) {
   return value === null ? <span className="text-muted-foreground">—</span> : <span className={value === 0 ? 'text-muted-foreground' : 'text-foreground'}>{value}</span>
 }
 
-function ListingRow({ item, now }: { item: PlatformListing; now: number }) {
+function ListingRow({ item, now, canChange }: { item: PlatformListing; now: number; canChange: boolean }) {
   const status = statuses.find((entry) => entry.value === item.status)
   const facts = factsLabel(item)
   const place = [item.addressLine1, item.city].filter(Boolean).join(', ')
@@ -81,9 +82,9 @@ function ListingRow({ item, now }: { item: PlatformListing; now: number }) {
             </div>
           </div>
         </div>
-        <div className={rowActionLineClass}>
+        {canChange ? <div className={rowActionLineClass}>
           <ListingStatusTrack id={item.id} title={item.title} status={item.status} listingType={item.listingType} className={cn('flex w-full', rowActionsBlockClass)} />
-        </div>
+        </div> : null}
       </Td>
       <Td className="hidden whitespace-nowrap md:table-cell">{statusCell}</Td>
       <Td className="hidden whitespace-nowrap text-right font-medium tabular-nums md:table-cell">{priceLabel(item)}</Td>
@@ -92,9 +93,9 @@ function ListingRow({ item, now }: { item: PlatformListing; now: number }) {
       <Td className="hidden max-w-[10rem] truncate max-md:whitespace-normal max-md:[overflow-wrap:anywhere] md:table-cell">{item.assignedAgent ? item.assignedAgent.name : <span className="text-amber-700 dark:text-amber-400">Unassigned</span>}</Td>
       <Td className="hidden whitespace-nowrap text-muted-foreground tabular-nums xl:table-cell">{updatedLabel(item.updatedAt, now)}</Td>
       <Td className="hidden w-px whitespace-nowrap py-2 text-right md:table-cell">
-        <div className="flex justify-end">
+        {canChange ? <div className="flex justify-end">
           <ListingStatusTrack id={item.id} title={item.title} status={item.status} listingType={item.listingType} />
-        </div>
+        </div> : null}
       </Td>
     </tr>
   )
@@ -119,7 +120,9 @@ export async function ListingListPage({ searchParams }: PageProps) {
   const q = typeof params.q === 'string' ? params.q : ''
   const after = cursorParam(params.after)
   const before = cursorParam(params.before)
-  const { items, stats, pageInfo, error } = await getPlatformListings(status, q, after, before)
+  const [{ items, stats, pageInfo, error }, viewer] = await Promise.all([getPlatformListings(status, q, after, before), getViewerPermissions()])
+  // Only people managers may add a listing (the API refuses the rest), so the button shows only for them.
+  const canAdd = viewer.canManageListings && viewer.canManagePeople
   const now = Date.now()
 
   const tabs = [
@@ -137,7 +140,7 @@ export async function ListingListPage({ searchParams }: PageProps) {
       crumbs={[{ label: 'Listings' }]}
       title="Listings"
       meta={!error && items.length ? attentionLine(items, Boolean(pageInfo?.hasNextPage || pageInfo?.hasPreviousPage)) : null}
-      actions={<Button asChild variant="ghost" size="sm" className={pillPrimaryClass}><Link href="/dashboard/platform/listings/new"><Plus aria-hidden /> New listing</Link></Button>}
+      actions={canAdd ? <Button asChild variant="ghost" size="sm" className={pillPrimaryClass}><Link href="/dashboard/platform/listings/new"><Plus aria-hidden /> New listing</Link></Button> : null}
       toolbar={<>
         <SearchField action="/dashboard/platform/listings" defaultValue={q} label="Search listings" placeholder="Address, city or title" hidden={{ status: status !== 'all' ? status : undefined }} />
         <FilterTabs label="Listing status" items={tabs} />
@@ -160,11 +163,11 @@ export async function ListingListPage({ searchParams }: PageProps) {
             { label: <span className="sr-only">Actions</span>, className: 'hidden text-right md:table-cell' },
           ]}
         >
-          {items.map((item) => <ListingRow key={item.id} item={item} now={now} />)}
+          {items.map((item) => <ListingRow key={item.id} item={item} now={now} canChange={canChangeListing(viewer, item.assignedAgent?.id)} />)}
         </DataTable>
       ) : (
         <EmptyState title={q ? 'No listings match this search' : 'No listings'}>
-          {!q ? <Button asChild variant="ghost" size="sm" className={pillPrimaryClass}><Link href="/dashboard/platform/listings/new">New listing</Link></Button> : null}
+          {!q && canAdd ? <Button asChild variant="ghost" size="sm" className={pillPrimaryClass}><Link href="/dashboard/platform/listings/new">New listing</Link></Button> : null}
         </EmptyState>
       )}
       {!error && pageInfo ? (
