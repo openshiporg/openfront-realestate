@@ -98,7 +98,9 @@ async function WorkQueue() {
     { key: 'unpaid', label: 'Payments waiting', hint: 'Link sent, not paid', href: '/platform/payments', show: can.canManageLeads && can.canManageDeals },
     { key: 'activeListings', label: 'Active listings', hint: 'On the storefront', href: '/platform/listings', show: can.canManageListings },
   ].filter(queue => queue.show && typeof counts[queue.key] === 'number')
-  if (!queues.length) return null
+  // A role with no work queues (an analyst) still gets a way to the one page it uses.
+  const reports = can.canViewReports
+  if (!queues.length && !reports) return null
   return (
     <section aria-labelledby="work-queue">
       <h2 id="work-queue" className="tracking-wide uppercase font-medium mb-2 text-muted-foreground text-sm">Today</h2>
@@ -112,6 +114,14 @@ async function WorkQueue() {
             </Link>
           </li>
         ))}
+        {reports ? (
+          <li>
+            <Link href={`${basePath}/platform/reports`} className="flex h-full min-h-[5.5rem] flex-col justify-center rounded-lg border bg-card p-4 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <span className="text-sm font-medium text-foreground">Reports</span>
+              <span className="text-xs text-muted-foreground">Leads, showings, listings and commission</span>
+            </Link>
+          </li>
+        ) : null}
       </ul>
     </section>
   )
