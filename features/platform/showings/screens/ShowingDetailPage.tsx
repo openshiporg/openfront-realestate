@@ -26,7 +26,8 @@ function readableNotes(notes?: string | null) {
 function readableHistory<T extends { action: string; toStatus: string | null }>(history: T[]) {
   const bookkeeping = ['create', 'update', 'request_receipt']
   const named = new Set(history.filter(event => !bookkeeping.includes(event.action)).map(event => event.toStatus))
-  return history.filter(event => !bookkeeping.includes(event.action) || !named.has(event.toStatus))
+  const requested = history.some(event => event.action === 'request')
+  return history.filter(event => !bookkeeping.includes(event.action) || !(named.has(event.toStatus) || (event.action === 'request_receipt' && requested)))
 }
 
 export async function ShowingDetailPage({ params, searchParams }: PageProps) {
