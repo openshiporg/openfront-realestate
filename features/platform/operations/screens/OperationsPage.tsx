@@ -284,7 +284,7 @@ function ClosingsSection({ workspace, now }: { workspace: OperationsWorkspace; n
             return (
               <Row key={deal.id}>
                 <Td>
-                  <Link href={`/dashboard/platform/pipeline/${deal.id}`} className="block max-w-[16rem] truncate font-medium text-foreground underline-offset-2 hover:underline">{deal.title}</Link>
+                  <Link href={`/dashboard/platform/pipeline/${deal.id}`} className="tap-link max-w-[16rem] truncate font-medium text-foreground underline-offset-2 hover:underline md:block">{deal.title}</Link>
                   <p className="max-w-[16rem] truncate text-xs text-muted-foreground">{[deal.property?.title, deal.assignedAgent?.name].filter(Boolean).join(' · ')}</p>
                 </Td>
                 <Td className="whitespace-nowrap"><Status value={deal.stage} /></Td>

@@ -52,7 +52,7 @@ export function DuplicateLeadResolver({ group }: { group: LeadDuplicateGroup }) 
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-primary`}>Lead to keep</Label>
             <Select name="primaryLeadId" value={primaryId} onValueChange={choosePrimary}>
-              <SelectTrigger id={`${id}-primary`} className="h-9 rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
+              <SelectTrigger id={`${id}-primary`} className="h-11 rounded-[6px] text-sm md:h-9"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {group.candidates.map((candidate) => <SelectItem key={candidate.id} value={candidate.id}>{candidateLabel(candidate)}</SelectItem>)}
               </SelectContent>
@@ -61,7 +61,7 @@ export function DuplicateLeadResolver({ group }: { group: LeadDuplicateGroup }) 
           <div className="space-y-1.5">
             <Label htmlFor={`${id}-duplicate`}>Duplicate to close</Label>
             <Select name="duplicateLeadId" value={duplicateId} onValueChange={setDuplicateId}>
-              <SelectTrigger id={`${id}-duplicate`} className="h-9 rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
+              <SelectTrigger id={`${id}-duplicate`} className="h-11 rounded-[6px] text-sm md:h-9"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {group.candidates.filter((candidate) => candidate.id !== primaryId).map((candidate) => <SelectItem key={candidate.id} value={candidate.id}>{candidateLabel(candidate)}</SelectItem>)}
               </SelectContent>
