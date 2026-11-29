@@ -97,7 +97,7 @@ function LeadRow({ lead, viewer }: { lead: PlatformLead; viewer: OperatorViewer 
       <Td className="hidden max-w-64 py-2 md:table-cell">
         {lead.property ? (
           <>
-            <Link href={`/dashboard/properties/${encodeURIComponent(lead.property.id)}`} className="block truncate text-[13px] text-foreground hover:underline">{lead.property.title || 'Listing'}</Link>
+            <Link href={`/dashboard/platform/listings/${encodeURIComponent(lead.property.id)}`} className="block truncate text-[13px] text-foreground hover:underline">{lead.property.title || 'Listing'}</Link>
             <span className="text-xs tabular-nums text-muted-foreground">{formatMoney(lead.property.price, lead.property.listingType)}</span>
           </>
         ) : <span className="text-[13px] text-muted-foreground">None</span>}

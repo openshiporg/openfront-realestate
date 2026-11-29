@@ -36,7 +36,7 @@ export const quietButtonClass = `${flatReset} h-11 md:h-8 rounded-[6px] border-0
 /** Underline view tabs. */
 export function tabClass(active: boolean) {
   return cn(
-    '-mb-px inline-flex h-11 md:h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+    '-mb-px inline-flex h-11 min-w-11 justify-center md:h-9 md:min-w-0 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
     active ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground',
   )
 }

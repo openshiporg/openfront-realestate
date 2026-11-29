@@ -148,6 +148,8 @@ export async function HomePage() {
   const lists = adminMeta?.lists || []
   // Lists are already enhanced with gqlNames from getAdminMetaAction
   const enhancedLists = lists.filter((list: any) => !list.isHidden)
+  // The raw record lists are only for people who manage roles.
+  const showRecords = (await getViewerPermissions().catch(() => null))?.canManageRoles === true
 
   // Fetch list counts server-side
   let countData: Record<string, number> = {}
@@ -181,7 +183,7 @@ export async function HomePage() {
       <div className="w-full max-w-4xl p-4 md:p-6 flex flex-col gap-8">
         <WorkQueue />
         {/* Raw record lists are for look-ups, not daily work, so they stay folded away. */}
-        <details className="group mb-4">
+{showRecords ?         <details className="group mb-4">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-4 transition-transform group-open:rotate-90" aria-hidden="true" />
             All records ({enhancedLists.length})
@@ -197,7 +199,7 @@ export async function HomePage() {
               />
             ))}
           </div>
-        </details>
+        </details> : null}
       </div>
     </PageContainer>
   )

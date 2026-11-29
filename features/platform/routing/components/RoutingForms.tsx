@@ -62,7 +62,7 @@ export function RoutingRuleActions({ rule }: { rule: RoutingRule }) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className={cn(pillClass, 'w-8 px-0 data-[state=open]:border-foreground/40')} disabled={pending} aria-label={`More actions for ${rule.name}`}>
+        <Button type="button" variant="ghost" size="sm" className={cn(pillClass, 'w-11 px-0 md:w-8 data-[state=open]:border-foreground/40')} disabled={pending} aria-label={`More actions for ${rule.name}`}>
           <MoreHorizontal aria-hidden className="size-4" />
         </Button>
       </DropdownMenuTrigger>

@@ -67,7 +67,7 @@ export function OfferDraftForm({ dealId, deals, onDone }: { dealId?: string; dea
         <div className="space-y-1.5 sm:col-span-2">
           <Label htmlFor={`${id}-deal`}>Deal</Label>
           <Select name="dealId" required>
-            <SelectTrigger id={`${id}-deal`} className="h-9 w-full rounded-[6px] text-sm"><SelectValue placeholder="Select…" /></SelectTrigger>
+            <SelectTrigger id={`${id}-deal`} className="h-11 md:h-9 w-full rounded-[6px] text-sm"><SelectValue placeholder="Select…" /></SelectTrigger>
             <SelectContent className="rounded-[6px]">{deals.map(([value, text]) => <SelectItem key={value} value={value}>{text}</SelectItem>)}</SelectContent>
           </Select>
         </div>
@@ -77,7 +77,7 @@ export function OfferDraftForm({ dealId, deals, onDone }: { dealId?: string; dea
       <div className="space-y-1.5">
         <Label htmlFor={`${id}-financing`}>Financing</Label>
         <Select name="financingType" defaultValue="conventional">
-          <SelectTrigger id={`${id}-financing`} className="h-9 w-full rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger id={`${id}-financing`} className="h-11 md:h-9 w-full rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
           <SelectContent className="rounded-[6px]">
             <SelectItem value="conventional">Conventional</SelectItem>
             <SelectItem value="cash">Cash</SelectItem>
@@ -156,7 +156,7 @@ export function AlertActions({ alertId, status, cadence }: { alertId: string; st
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-status`}>Status</Label>
           <Select name="status" defaultValue={status}>
-            <SelectTrigger id={`${id}-status`} className="h-9 w-full rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
+            <SelectTrigger id={`${id}-status`} className="h-11 md:h-9 w-full rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
             <SelectContent className="rounded-[6px]">
               <SelectItem value="active">Active</SelectItem>
               <SelectItem value="paused">Paused</SelectItem>
@@ -167,7 +167,7 @@ export function AlertActions({ alertId, status, cadence }: { alertId: string; st
         <div className="space-y-1.5">
           <Label htmlFor={`${id}-cadence`}>Frequency</Label>
           <Select name="cadence" defaultValue={cadence}>
-            <SelectTrigger id={`${id}-cadence`} className="h-9 w-full rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
+            <SelectTrigger id={`${id}-cadence`} className="h-11 md:h-9 w-full rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
             <SelectContent className="rounded-[6px]">
               <SelectItem value="instant">Instant</SelectItem>
               <SelectItem value="daily">Daily</SelectItem>
@@ -197,7 +197,7 @@ export function ImportForm({ sourceFeedId, onDone }: { sourceFeedId: string; onD
       <div className="min-w-48 space-y-1.5">
         <Label htmlFor={`${id}-mode`}>Import type</Label>
         <Select name="mode" defaultValue="incremental">
-          <SelectTrigger id={`${id}-mode`} className="h-9 w-full rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
+          <SelectTrigger id={`${id}-mode`} className="h-11 md:h-9 w-full rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
           <SelectContent className="rounded-[6px]">
             <SelectItem value="incremental">New changes</SelectItem>
             <SelectItem value="dry_run">Test run</SelectItem>

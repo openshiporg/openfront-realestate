@@ -59,7 +59,7 @@ export function TaskRowActions({ task, options, className }: { task: AgentTaskRo
       {rest.length ? (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" aria-label={`More actions for ${task.title}`} className="size-8 rounded-[6px] border border-transparent text-muted-foreground shadow-none hover:border-border hover:text-foreground active:scale-[0.97] data-[state=open]:border-border max-sm:size-11">
+            <Button type="button" variant="ghost" size="icon" aria-label={`More actions for ${task.title}`} className="size-11 md:size-8 rounded-[6px] border border-transparent text-muted-foreground shadow-none hover:border-border hover:text-foreground active:scale-[0.97] data-[state=open]:border-border">
               <MoreHorizontal aria-hidden className="size-4" />
             </Button>
           </DropdownMenuTrigger>

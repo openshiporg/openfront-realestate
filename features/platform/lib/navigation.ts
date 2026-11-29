@@ -25,11 +25,11 @@ export const platformNavItems: PlatformNavItem[] = [
   { title: 'Pipeline', href: '/platform/pipeline', color: 'amber', description: 'Track deals from first contact to close.', icon: KanbanSquare, group: 'standalone', requires: ['canManageDeals'] },
   { title: 'Tasks', href: '/platform/tasks', color: 'sky', description: 'Agent to-dos across leads, deals and listings.', icon: ListChecks, group: 'standalone', requires: ['canManageLeads'] },
   { title: 'Agents & Teams', href: '/platform/people', color: 'slate', description: 'Manage agents, teams and workload.', icon: Users, group: 'brokerage', requires: ['canManagePeople'] },
-  { title: 'Lead Routing', href: '/platform/routing', color: 'emerald', description: 'Assign new leads by location, source and intent.', icon: Route, group: 'brokerage', requires: ['canManageLeads'] },
+  { title: 'Lead Routing', href: '/platform/routing', color: 'emerald', description: 'Assign new leads by location, source and intent.', icon: Route, group: 'brokerage', requires: ['canManagePeople'] },
   { title: 'Reports', href: '/platform/reports', color: 'indigo', description: 'Leads, showings, listings and commission.', icon: BarChart3, group: 'brokerage', requires: ['canViewReports'] },
   { title: 'Operations', href: '/platform/operations', color: 'rose', description: 'Offers, closings, commissions and records.', icon: Workflow, group: 'brokerage', requires: ['canManagePeople'] },
   { title: 'Payments', href: '/platform/payments', color: 'emerald', description: 'Application fees, deposits and rent.', icon: CreditCard, group: 'brokerage', requires: ['canManageLeads', 'canManageDeals', 'canManagePeople'] },
-  { title: 'Payment providers', href: '/platform/payment-providers', color: 'slate', description: 'Connect Stripe to take payments.', icon: CreditCard, group: 'settings', requires: ['canManageLeads', 'canManageDeals', 'canManagePeople'] },
+  { title: 'Payment providers', href: '/platform/payment-providers', color: 'slate', description: 'Connect Stripe to take payments.', icon: CreditCard, group: 'settings', requires: ['canManagePeople'] },
   { title: 'Store Settings', href: '/platform/store-settings', color: 'emerald', description: 'Manage your brokerage details and storefront.', icon: Store, group: 'settings', requires: ['canManagePeople'] },
   { title: 'Roles', href: '/roles', color: 'zinc', description: 'Manage staff roles and permissions.', icon: Settings, group: 'settings' },
 ]

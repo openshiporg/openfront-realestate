@@ -17,7 +17,7 @@ function FieldSelect({ id, name, label, defaultValue, options }: { id: string; n
     <div className="space-y-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Select name={name} defaultValue={defaultValue}>
-        <SelectTrigger id={id} className="h-9 rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
+        <SelectTrigger id={id} className="h-11 md:h-9 rounded-[6px] text-sm"><SelectValue /></SelectTrigger>
         <SelectContent>
           {options.map(([value, text]) => <SelectItem key={value} value={value}>{text}</SelectItem>)}
         </SelectContent>

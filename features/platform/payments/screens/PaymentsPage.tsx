@@ -4,6 +4,7 @@ import { DataTable, EmptyState, ErrorBanner, PlatformPage, StatusCell, Td } from
 import { formatMoney } from '@/features/lib/money'
 import { ViewerTime } from '@/features/dashboard/components/ViewerTime'
 import { CheckStatusButton, RefundPaymentButton } from '../components/PaymentForms'
+import { getViewerPermissions } from '../../lib/records'
 import { getPayments, purposeLabels, statusLabels, statusTones } from '../lib/data'
 
 const checkable = (payment: { providerPaymentId?: string | null; status: string }) => Boolean(payment.providerPaymentId) && !['refunded', 'failed'].includes(payment.status)
@@ -12,6 +13,7 @@ const dollars = (minor: number, currency: string) => currency === 'USD' ? format
 
 export async function PaymentsPage() {
   const { payments, error } = await getPayments()
+  const canSetUp = (await getViewerPermissions().catch(() => null))?.canManagePeople === true
   const paid = payments.filter(item => item.status === 'captured').reduce((sum, item) => sum + item.amountMinor - (item.refundedMinor || 0), 0)
   const review = payments.filter(item => item.status === 'unknown').length
   return (
@@ -19,7 +21,7 @@ export async function PaymentsPage() {
       crumbs={[{ label: 'Payments' }]}
       title="Payments"
       meta={!error && payments.length ? `${payments.length} ${payments.length === 1 ? 'payment' : 'payments'} · ${dollars(paid, 'USD')} received${review ? ` · ${review} need review` : ''}` : null}
-      actions={<Link href="/dashboard/platform/payment-providers" className={`${pillClass} inline-flex items-center text-sm font-medium`}>Payment providers</Link>}
+      actions={!canSetUp ? null : <Link href="/dashboard/platform/payment-providers" className={`${pillClass} inline-flex items-center text-sm font-medium`}>Payment providers</Link>}
     >
       {error ? <ErrorBanner>Payments could not be loaded. {error}</ErrorBanner> : payments.length ? (
         <div className="pb-16">
