@@ -14,11 +14,12 @@ export const VIEW_ORDER = [
   "json",
   "timestamp",
   "select",
-  "integer",
   "checkbox",
+  "integer",
   "password",
   "decimal",
   "virtual",
   "image",
+  "file",
   "bigInt"
 ];
