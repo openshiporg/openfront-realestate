@@ -32,6 +32,7 @@ const FIELD_GRAPHQL_SELECTIONS: Record<string, (fieldPath: string, fieldMeta?: a
   id: (fieldPath) => fieldPath,
   decimal: (fieldPath) => fieldPath,
   virtual: (fieldPath, fieldMeta) => `${fieldPath}${fieldMeta?.query}`,
+  file: (fieldPath) => `${fieldPath} { url filename filesize }`,
   image: (fieldPath) => `${fieldPath} {
     id
     url
