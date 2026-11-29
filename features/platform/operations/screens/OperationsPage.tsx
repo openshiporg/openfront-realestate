@@ -84,8 +84,8 @@ function Actions({ children }: { children: ReactNode }) {
   return <Td className="w-px whitespace-nowrap py-2 text-right"><div className="flex items-start justify-end gap-1.5">{children}</div></Td>
 }
 
-/** Narrow tables keep a sensible width and scroll inside their own frame on phones. */
-const wide = '[&_table]:min-w-[44rem]'
+/** On phones each row becomes a labelled card (of-stack, dashboard globals.css); from tablet up it is a table with a sensible width. */
+const wide = 'of-stack md:[&_table]:min-w-[44rem]'
 
 /* ---------- Needs attention ---------- */
 
@@ -272,7 +272,7 @@ function ClosingsSection({ workspace, now }: { workspace: OperationsWorkspace; n
       <Section title="Deals">
         <DataTable
           label="Deals"
-          className="[&_table]:min-w-[50rem]"
+          className="of-stack md:[&_table]:min-w-[50rem]"
           head={[{ label: 'Deal' }, { label: 'Stage' }, { label: 'Expected close' }, { label: 'Checklist', className: 'text-right' }, { label: 'To sign', className: 'text-right' }, { label: <span className="sr-only">Actions</span>, className: 'text-right' }]}
         >
           {workspace.transactions.length ? workspace.transactions.map((deal) => {
@@ -339,7 +339,7 @@ function ClosingsSection({ workspace, now }: { workspace: OperationsWorkspace; n
 function InspectionsSection({ workspace }: { workspace: OperationsWorkspace }) {
   return (
     <Section title="Inspections">
-      <DataTable label="Inspections" className="[&_table]:min-w-[50rem]" head={[{ label: 'Inspection' }, { label: 'Inspector' }, { label: 'Scheduled' }, { label: 'Findings' }, { label: 'Status' }, { label: <span className="sr-only">Actions</span>, className: 'text-right' }]}>
+      <DataTable label="Inspections" className="of-stack md:[&_table]:min-w-[50rem]" head={[{ label: 'Inspection' }, { label: 'Inspector' }, { label: 'Scheduled' }, { label: 'Findings' }, { label: 'Status' }, { label: <span className="sr-only">Actions</span>, className: 'text-right' }]}>
         {workspace.inspections.length ? workspace.inspections.map((item) => (
           <Row key={item.id}>
             <Td><p className="max-w-[14rem] truncate font-medium text-foreground">{item.title}</p><p className="max-w-[14rem] truncate text-xs text-muted-foreground">{[item.property?.title, humanize(item.inspectionType)].filter(Boolean).join(' · ')}</p></Td>
@@ -419,7 +419,7 @@ function CommissionsSection({ workspace, options }: { workspace: OperationsWorks
   return (
     <div className="space-y-6">
       <Section title="Commissions">
-        <DataTable label="Commissions" className="[&_table]:min-w-[48rem]" head={[{ label: 'Commission' }, { label: 'Agent' }, { label: 'Side' }, { label: 'Gross', className: 'text-right' }, { label: 'Net', className: 'text-right' }, { label: 'Status' }, { label: <span className="sr-only">Actions</span>, className: 'text-right' }]}>
+        <DataTable label="Commissions" className="of-stack md:[&_table]:min-w-[48rem]" head={[{ label: 'Commission' }, { label: 'Agent' }, { label: 'Side' }, { label: 'Gross', className: 'text-right' }, { label: 'Net', className: 'text-right' }, { label: 'Status' }, { label: <span className="sr-only">Actions</span>, className: 'text-right' }]}>
           {workspace.commissions.length ? workspace.commissions.map((item) => (
             <Row key={item.id}>
               <Td><p className="max-w-[14rem] truncate font-medium text-foreground">{item.title}</p><p className="max-w-[14rem] truncate text-xs text-muted-foreground">{item.deal?.title}</p></Td>
@@ -495,7 +495,7 @@ function AgreementsSection({ workspace, options, add, leadId }: { workspace: Ope
               <Td><p className="font-medium text-foreground">{item.lead?.name}</p><p className="text-xs text-muted-foreground">{item.practitioner?.name}</p></Td>
               <Td className="whitespace-nowrap">{humanize(item.side)}</Td>
               <Td className="max-w-[16rem]"><p className="truncate">{item.compensationSummary || humanize(item.relationshipType)}</p><p className="text-xs text-muted-foreground">Ends <DateText value={item.effectiveThrough} /></p></Td>
-              <Td className="whitespace-nowrap tabular-nums">{item.authorityNumber}{item.signedAgreementUrl ? <> · <a href={item.signedAgreementUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2">Signed PDF</a></> : null}</Td>
+              <Td className="whitespace-nowrap tabular-nums">{item.authorityNumber}{item.signedAgreementUrl ? <> · <a href={item.signedAgreementUrl} target="_blank" rel="noreferrer" className="tap-link underline underline-offset-2">Signed PDF</a></> : null}</Td>
               <Td className="whitespace-nowrap"><Status value={item.status} /></Td>
             </Row>
           )) : <NoRows colSpan={5}>No agreements yet</NoRows>}

@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Search } from 'lucide-react'
 import { PageBreadcrumbs } from '@/features/dashboard/components/PageBreadcrumbs'
 import { cn } from '@/lib/utils'
@@ -143,8 +143,10 @@ export function Meta({ label, children }: { label: string; children: ReactNode }
 
 /** Dense operator table. Rows are plain <tr>s using `Td`. */
 export function DataTable({ label, head, children, className }: { label: string; head: Array<{ label: ReactNode; className?: string }>; children: ReactNode; className?: string }) {
+  // Column names as CSS variables: a table with the `of-stack` class shows each row as a labelled card on phones.
+  const labels = Object.fromEntries(head.map((column, index) => [`--l${index + 1}`, typeof column.label === 'string' ? JSON.stringify(column.label) : 'none']))
   return (
-    <div className={cn(tableWrapClass, className)}>
+    <div className={cn(tableWrapClass, className)} style={labels as CSSProperties}>
       <table className="w-full border-collapse text-sm" aria-label={label}>
         <thead><tr>{head.map((column, index) => <th key={index} scope="col" className={cn(thClass, column.className)}>{column.label}</th>)}</tr></thead>
         <tbody>{children}</tbody>
