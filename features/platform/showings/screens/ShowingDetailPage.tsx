@@ -14,6 +14,21 @@ interface PageProps {
   searchParams: Promise<{ before?: string | string[] }>
 }
 
+/** Notes on a website request carry the listing's web address name and a machine time; staff see the plain sentence (the time is already at the top of the page). */
+function readableNotes(notes?: string | null) {
+  return (notes || '')
+    .replace(/^Public showing request for (.+?) \([a-z0-9-]+\)\.$/m, 'Requested on the website for $1.')
+    .replace(/^Requested start: \d{4}-\d{2}-\d{2}T[\d:.]+Z\.\n?/m, '')
+    .trim()
+}
+
+/** One line per thing that happened: the record-keeping rows (create, update, receipt) are dropped when a named step already says the same status change. */
+function readableHistory<T extends { action: string; toStatus: string | null }>(history: T[]) {
+  const bookkeeping = ['create', 'update', 'request_receipt']
+  const named = new Set(history.filter(event => !bookkeeping.includes(event.action)).map(event => event.toStatus))
+  return history.filter(event => !bookkeeping.includes(event.action) || !named.has(event.toStatus))
+}
+
 export async function ShowingDetailPage({ params, searchParams }: PageProps) {
   const { id } = await params
   const query = await searchParams
@@ -59,7 +74,7 @@ export async function ShowingDetailPage({ params, searchParams }: PageProps) {
               ) : null}
 
               <Panel title="Notes">
-                <p className="whitespace-pre-wrap text-sm text-foreground/90">{current.notes || 'No notes'}</p>
+                <p className="whitespace-pre-wrap text-sm text-foreground/90">{readableNotes(current.notes) || 'No notes'}</p>
                 {current.feedback ? (
                   <div className="mt-4 border-t border-border pt-4">
                     <h3 className="text-xs font-medium text-muted-foreground">Feedback</h3>
@@ -101,11 +116,11 @@ export async function ShowingDetailPage({ params, searchParams }: PageProps) {
               <Panel title="History">
                 {history.length ? (
                   <ol className="space-y-3">
-                    {history.map((event) => (
+                    {readableHistory(history).map((event) => (
                       <li key={event.id} className="relative border-l border-border pl-4 text-sm">
                         <span aria-hidden className="absolute -left-[3px] top-1.5 size-1.5 rounded-full bg-muted-foreground" />
-                        <p className="font-medium text-foreground">{label(showingHistoryLabels, event.action)}</p>
-                        {event.fromStatus || event.toStatus ? <p className="text-xs text-muted-foreground">{label(showingStatusLabels, event.fromStatus)} to {label(showingStatusLabels, event.toStatus)}</p> : null}
+                        <p className="font-medium text-foreground">{event.action === 'transition' && event.toStatus ? label(showingStatusLabels, event.toStatus) : label(showingHistoryLabels, event.action, 'Updated')}</p>
+                        {event.fromStatus && event.toStatus && event.fromStatus !== event.toStatus ? <p className="text-xs text-muted-foreground">{label(showingStatusLabels, event.fromStatus)} to {label(showingStatusLabels, event.toStatus)}</p> : null}
                         <p className="text-xs text-muted-foreground"><ViewerTime value={event.occurredAt} style="datetime" /></p>
                       </li>
                     ))}

@@ -17,6 +17,7 @@ export const showingStatusColors: Record<string, 'blue' | 'violet' | 'emerald' |
 export const showingTypeLabels: Record<string, string> = { in_person: 'In person', virtual: 'Virtual', open_house: 'Open house' }
 
 export const showingHistoryLabels: Record<string, string> = {
+  create: 'Showing created',
   request: 'Requested',
   request_receipt: 'Request received',
   schedule: 'Scheduled',
