@@ -126,8 +126,8 @@ export function Pager({ label, previous, next }: { label: string; previous?: str
   if (!previous && !next) return null
   return (
     <nav aria-label={label} className="mt-6 flex items-center justify-between gap-3">
-      {previous ? <Link href={previous} className={cn(trackItemClass(false), 'h-9 px-4')}>Previous</Link> : <span />}
-      {next ? <Link href={next} className={cn(trackItemClass(false), 'h-9 px-4')}>Next</Link> : <span />}
+      {previous ? <Link href={previous} className={cn(trackItemClass(false), 'h-11 px-4 md:h-9')}>Previous</Link> : <span />}
+      {next ? <Link href={next} className={cn(trackItemClass(false), 'h-11 px-4 md:h-9')}>Next</Link> : <span />}
     </nav>
   )
 }

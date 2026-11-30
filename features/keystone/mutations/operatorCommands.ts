@@ -267,13 +267,12 @@ export async function rescheduleShowingCommand(_root: unknown, { data }: { data:
       const plan = planShowingReschedule(showing, scheduledStart)
       if (!plan.ok) return { result: { ok: false, message: plan.message, itemId: showingId }, event: null as never }
       const agentId = showing.assignedAgent?.id
-      if (showing.status === 'scheduled') {
-        if (!agentId) return { result: { ok: false, message: 'Assign an advisor before rescheduling a confirmed showing.', itemId: showingId }, event: null as never }
-        try {
-          await requireAvailableShowingSlot(scoped, { brokerageId: showing.brokerage.id, propertyId: showing.property.id, agentId, scheduledStart: plan.scheduledStart, scheduledEnd: plan.scheduledEnd, excludeId: showingId })
-        } catch (error) {
-          return { result: { ok: false, message: error instanceof Error ? error.message : 'That time is not available.', itemId: showingId }, event: null as never }
-        }
+      if (showing.status === 'scheduled' && !agentId) return { result: { ok: false, message: 'Assign an advisor before rescheduling a confirmed showing.', itemId: showingId }, event: null as never }
+      // A request is never moved onto a time already confirmed for the home or advisor: it could not be confirmed there.
+      try {
+        await requireAvailableShowingSlot(scoped, { brokerageId: showing.brokerage.id, propertyId: showing.property.id, agentId: agentId || '', scheduledStart: plan.scheduledStart, scheduledEnd: plan.scheduledEnd, excludeId: showingId })
+      } catch (error) {
+        return { result: { ok: false, message: error instanceof Error ? error.message : 'That time is not available.', itemId: showingId }, event: null as never }
       }
       const now = new Date().toISOString()
       await sudo.query.Showing.updateOne({ where: { id: showingId }, data: { scheduledStart: plan.scheduledStart, scheduledEnd: plan.scheduledEnd }, query: 'id' })

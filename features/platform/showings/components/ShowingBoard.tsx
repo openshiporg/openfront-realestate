@@ -35,7 +35,8 @@ const head = [
 
 function RowAction({ showing, version, href, now }: { showing: PlatformShowing; version?: ShowingVersion; href: string; now: number }) {
   if (showing.status === 'requested') {
-    return version
+    // A request whose time has passed cannot be confirmed; staff open it to reschedule or cancel.
+    return version && Date.parse(showing.scheduledStart) > now
       ? <ShowingStatusButton showingId={showing.id} leadId={showing.lead?.id} status="scheduled" label="Confirm" {...version} />
       : <Link href={href} className={cn(trackItemClass(false), 'max-sm:h-11')}>Review</Link>
   }
