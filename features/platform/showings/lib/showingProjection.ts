@@ -9,6 +9,9 @@ export type ShowingBoardItem = {
   notes: NullableString
   feedback: NullableString
   createdAt: NullableString
+  /** Set for requests: the version Confirm on the row must match. */
+  updatedAt?: NullableString
+  revision?: NullableString
   property: null | {
     id: string
     title: string

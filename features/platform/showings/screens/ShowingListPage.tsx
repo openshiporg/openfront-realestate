@@ -57,9 +57,14 @@ export async function ShowingListPage({ searchParams }: PageProps) {
   // Confirming from the row needs each request's current version, which only the detail projection carries.
   const versions: Record<string, ShowingVersion> = {}
   const requested = showings.filter(showing => showing.status === 'requested')
-  const details = await Promise.all(requested.map(showing => getShowingDetail(showing.id).catch(() => ({ detail: null, error: 'unavailable' }))))
+  // The list carries each request's version; a row without one (older server) falls back to reading its detail.
+  const missing = requested.filter(showing => !(showing.updatedAt && showing.revision && /^[a-f0-9]{64}$/.test(showing.revision)))
+  requested.forEach(showing => {
+    if (showing.updatedAt && showing.revision && /^[a-f0-9]{64}$/.test(showing.revision)) versions[showing.id] = { expectedStatus: 'requested', expectedUpdatedAt: showing.updatedAt, expectedRevision: showing.revision }
+  })
+  const details = await Promise.all(missing.map(showing => getShowingDetail(showing.id).catch(() => ({ detail: null, error: 'unavailable' }))))
   details.forEach(({ detail }, index) => {
-    if (detail && detail.showing.status === 'requested') versions[requested[index].id] = { expectedStatus: detail.showing.status, expectedUpdatedAt: detail.updatedAt, expectedRevision: detail.revision }
+    if (detail && detail.showing.status === 'requested') versions[missing[index].id] = { expectedStatus: detail.showing.status, expectedUpdatedAt: detail.updatedAt, expectedRevision: detail.revision }
   })
 
   const toConfirm = stats?.requested ?? 0

@@ -6,6 +6,7 @@ import { leadWorkspace } from './leadJourney'
 import { freshOperatorCommandContext } from '../lib/commandContext'
 import { scopedShowingIdentity } from '../lib/showingAssociations'
 import { scopedShowingPresentation } from './showingJourney'
+import { showingReviewRevision } from '../lib/showingReviewRevision'
 import { INVALID_LISTING_CURSOR, decodeListingCursor, encodeListingCursor, listingCursorFingerprint } from '../lib/listingBoardCursor'
 import { showingDateRange } from '../lib/showingDateRange'
 import {
@@ -209,12 +210,14 @@ async function showingWorkspace({ status, range, q, take = 80, after, before }: 
   const pageRows = found.slice(0, pageSize)
   if (cursor && !pageRows.length) throw new Error(INVALID_SHOWING_CURSOR)
   const orderedRows = hasBefore ? pageRows.reverse() : pageRows
-  const items = []
-  for (const candidate of orderedRows) {
+  // Each row is read through the same scoped presentation as the detail page, all at once rather than one after another.
+  // A request also carries its current version, so Confirm on the row needs no second read per row.
+  const items = await Promise.all(orderedRows.map(async (candidate: any) => {
     const view = await scopedShowingPresentation(context, candidate.id)
     if (!view || view.showing.scheduledStart !== candidate.scheduledStart) throw new Error('Showing workspace unavailable.')
-    items.push(view.showing)
-  }
+    const requested = view.item.status === 'requested'
+    return { ...view.showing, updatedAt: requested ? view.item.updatedAt : null, revision: requested ? await showingReviewRevision(context, view.item) : null }
+  }))
   const hasPreviousPage = hasBefore ? hasMoreInDirection : hasAfter
   const hasNextPage = hasBefore ? true : hasMoreInDirection
   const pageInfo = {

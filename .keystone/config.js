@@ -11711,7 +11711,7 @@ function extendGraphqlSchema(baseSchema) {
       type PlatformListingPageInfo { hasNextPage: Boolean! hasPreviousPage: Boolean! nextCursor: String previousCursor: String }
       type PlatformListingWorkspace { items: [PlatformListing!]! stats: PlatformListingStats! pageInfo: PlatformListingPageInfo! }
 
-      type PlatformShowing { id: ID! status: String! showingType: String scheduledStart: String! scheduledEnd: String notes: String feedback: String createdAt: String property: PlatformPropertySummary lead: PlatformLeadSummary assignedAgent: PlatformPerson }
+      type PlatformShowing { id: ID! updatedAt: String revision: String status: String! showingType: String scheduledStart: String! scheduledEnd: String notes: String feedback: String createdAt: String property: PlatformPropertySummary lead: PlatformLeadSummary assignedAgent: PlatformPerson }
       type ShowingCommandReceipt { version: Int! showingId: ID! leadId: ID! propertyId: ID! }
       type ShowingSourceSnapshot { version: Int! capturedAt: String! propertyId: ID! leadId: ID! assignedAgentId: ID scheduledStart: String! scheduledEnd: String! showingType: String! listingTitle: String! listingSlug: String! addressLine1: String! city: String! state: String! listingType: String! price: String notes: String! propertyUpdatedAt: String }
       type ShowingHistoryEntry { id: ID! action: String! occurredAt: String! fromStatus: String toStatus: String }

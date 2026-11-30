@@ -137,6 +137,20 @@ export async function requestPropertyShowing(
   })
   const duration = Math.min(Math.max(settings[0]?.showingDurationMinutes || 60, 15), 240)
   const scheduledEnd = new Date(requestedStart.getTime() + duration * 60_000)
+  // A time already booked for this home is not offered to a customer: no request is made and no lead is created.
+  const booked = await context.sudo().query.Showing.findMany({
+    where: { AND: [
+      { property: { id: { equals: property.id } }, status: { equals: 'scheduled' } },
+      { scheduledStart: { lt: scheduledEnd.toISOString() } },
+      { OR: [
+        { scheduledEnd: { gt: requestedStart.toISOString() } },
+        { scheduledEnd: { equals: null }, scheduledStart: { gt: new Date(requestedStart.getTime() - 240 * 60_000).toISOString() } },
+      ] },
+    ] },
+    take: 1,
+    query: 'id',
+  })
+  if (booked.length) return { ok: false, message: 'That time is already booked for this home. Please choose another time.', leadId: null, showingId: null }
   const immutableContext = [
     `Public showing request for ${property.title} (${property.slug}).`,
     `Requested start: ${requestedStart.toISOString()}.`,

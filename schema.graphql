@@ -7743,6 +7743,8 @@ type PlatformListingWorkspace {
 
 type PlatformShowing {
   id: ID!
+  updatedAt: String
+  revision: String
   status: String!
   showingType: String
   scheduledStart: String!

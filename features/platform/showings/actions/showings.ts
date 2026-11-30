@@ -29,7 +29,7 @@ export async function getPlatformShowings(status?: string, range?: string, q?: s
     query PlatformShowings($status: String, $range: String, $q: String, $after: String, $before: String) {
       platformShowings(status: $status, range: $range, q: $q, after: $after, before: $before) {
         items {
-          id status showingType scheduledStart scheduledEnd notes feedback createdAt
+          id status showingType scheduledStart scheduledEnd notes feedback createdAt updatedAt revision
           property { id title slug addressLine1 city state price listingType }
           lead { id name email phone status intent }
           assignedAgent { id name email phone }

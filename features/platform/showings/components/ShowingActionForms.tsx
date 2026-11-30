@@ -35,7 +35,8 @@ function UncertainNote({ state }: { state: ShowingActionState }) {
 
 export function ShowingStatusButton({ showingId, leadId, status, label, expectedStatus, expectedUpdatedAt, expectedRevision, quiet = false }: { showingId: string; leadId?: string; status: string; label: string; expectedStatus: string; expectedUpdatedAt: string; expectedRevision: string; quiet?: boolean }) {
   const [state, action, pending] = useActionState(updateShowingStatus, initialState)
-  useResultToast(state, leadId)
+  // A refusal stays under the button (StepNeeded); only success pops up.
+  useResultToast(state.ok ? state : initialState, leadId)
 
   return (
     <form action={action} className="inline-flex shrink-0 flex-col gap-1">
@@ -54,11 +55,14 @@ export function ShowingStatusButton({ showingId, leadId, status, label, expected
   )
 }
 
-/** Keeps the missing step on screen (the toast goes away), with a link straight to its form. */
+/** Keeps a refusal on screen (a toast goes away), with a link to the missing step's form when there is one. */
 function StepNeeded({ state, leadId }: { state: ShowingActionState; leadId?: string }) {
   if (state.ok || state.uncertain || !state.message) return null
   const step = /buyer agreement|representation agreement/i.test(state.message) ? 'buyer-agreement' : /agent license/i.test(state.message) ? 'license' : null
-  if (!step) return null
+  if (!step) {
+    const clash = /already has a confirmed showing/i.test(state.message)
+    return <p role="alert" className="max-w-xs text-xs text-destructive">{clash ? 'This time is already booked for this home or agent. Use Reschedule to pick another time, then confirm.' : state.message}</p>
+  }
   const href = `/dashboard/platform/operations?section=agreements&add=${step}${leadId ? `&lead=${encodeURIComponent(leadId)}` : ''}`
   return (
     <p role="alert" className="max-w-xs text-xs text-destructive">
