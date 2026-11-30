@@ -60,7 +60,7 @@ function StepNeeded({ state, leadId }: { state: ShowingActionState; leadId?: str
   if (state.ok || state.uncertain || !state.message) return null
   const step = /buyer agreement|representation agreement/i.test(state.message) ? 'buyer-agreement' : /agent license/i.test(state.message) ? 'license' : null
   if (!step) {
-    const clash = /already has a confirmed showing/i.test(state.message)
+    const clash = /already booked for this home or agent|already has a confirmed showing/i.test(state.message)
     return <p role="alert" className="max-w-xs text-xs text-destructive">{clash ? 'This time is already booked for this home or agent. Use Reschedule to pick another time, then confirm.' : state.message}</p>
   }
   const href = `/dashboard/platform/operations?section=agreements&add=${step}${leadId ? `&lead=${encodeURIComponent(leadId)}` : ''}`
@@ -106,7 +106,8 @@ export function ShowingRescheduleDialog({ showingId, scheduledStart, expectedSta
     return next
   }, initialState)
   const id = useId()
-  useResultToast(state)
+  // A refusal is shown once, inside the dialog; only success pops up.
+  useResultToast(state.ok ? state : initialState)
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

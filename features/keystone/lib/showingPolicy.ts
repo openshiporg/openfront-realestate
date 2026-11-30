@@ -73,5 +73,5 @@ export async function requireAvailableShowingSlot(context: Context, input: {
     take: 1,
     query: 'id',
   })
-  if (conflicts.length) throw new Error('The property or advisor already has a confirmed showing during this time. Choose another time.')
+  if (conflicts.length) throw new Error('This time is already booked for this home or agent. Choose another time.')
 }

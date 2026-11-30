@@ -238,14 +238,20 @@ export async function leadWorkspace(args: Args, context: Context) {
     const buckets = new Map<string, string[]>()
     for (const row of sample) if (row.identityKey && !['lost', 'closed'].includes(row.status)) buckets.set(row.identityKey, [...(buckets.get(row.identityKey) || []), row.id])
     const duplicateGroups = []
-    for (const [key, ids] of [...buckets].filter(([, ids]) => ids.length > 1).slice(0, 12)) {
+    const groups = [...buckets].filter(([, ids]) => ids.length > 1).slice(0, 12)
+    // A lead already on this page was read and checked above. The others are read together, through the same
+    // scoped header read and the same header and profile checks as one-by-one, instead of two reads per lead.
+    const offPage = [...new Set(groups.flatMap(([, ids]) => ids))].filter(id => !headers.some(header => header.id === id))
+    const offRows = offPage.length ? await scoped.sudo().query.Lead.findMany({ where: { AND: [leadWhere(scoped), { id: { in: offPage } }] }, take: offPage.length, query: HEADER }) : []
+    const offHeaders = await Promise.all(offPage.map(id => { const row = offRows.find((item: any) => item.id === id); return row ? validHeader(scoped, row) : null }))
+    if (offHeaders.some(header => !header)) throw new Error('Duplicate scan unavailable.')
+    const offLeads = await privateLeads(scoped, offHeaders as LeadHeader[])
+    for (const [key, ids] of groups) {
       const candidates = []
       for (const id of ids) {
-        // A lead already on this page was read and checked above; only the others need their own read.
         const onPage = headers.findIndex(header => header.id === id)
-        const header = onPage >= 0 ? headers[onPage] : await scopedLeadHeader(scoped, id)
-        if (!header) throw new Error('Duplicate scan unavailable.')
-        const lead = onPage >= 0 ? leads[onPage] : await privateLead(scoped, header)
+        const lead = onPage >= 0 ? leads[onPage] : offLeads[offPage.indexOf(id)]
+        if (!lead) throw new Error('Duplicate scan unavailable.')
         candidates.push({ id: lead.id, name: lead.name, email: lead.email, phone: lead.phone, status: lead.status,
           source: lead.source, createdAt: lead.createdAt, assignedAgent: lead.assignedAgent, property: lead.property })
       }
