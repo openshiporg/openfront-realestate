@@ -56,3 +56,9 @@
     @apply bg-transparent! dark:invert;
   }
 }
+
+/* Owner decision 2026-11-30 (dec_8689b617, "Make them larger"): every form field reads at 16px at every
+ * width, dashboard and storefront. Unlayered on purpose so it wins over text-sm utilities on fields. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea {
+  font-size: 1rem;
+}

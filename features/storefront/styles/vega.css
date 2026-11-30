@@ -937,6 +937,18 @@
   .sf-form > .sf-link, .sf-prose__after .sf-link { min-height: 2.75rem; }
   .sf-agent-card__links a[aria-label^="Email"] { min-width: 2.75rem; justify-content: center; }
   .sf-sheet__handle { height: 2.75rem; }
+
+  /* Owner decision 2026-11-30 (dec_8689b617, "Make them larger"): on desktop too, every field reads at
+   * 16px and the search, filter and header controls are at least 40px tall. Last in the layer so it
+   * wins over the desktop calibration above. */
+  @media (min-width: 64rem) {
+    .sf-search__area input, .sf-search__select select, .sf-compact-search__field input,
+    .sf-field, .sf-form input, .sf-form select, .sf-form textarea, .sf-mortgage__inputs .sf-field { font-size: 1rem; }
+    .sf-search__select > span { font-size: 0.8125rem; }
+    .sf-search__select select { min-height: 2.5rem; }
+    .sf-header__cta, .sf-header__account.sf-btn { min-height: 2.5rem; font-size: 0.875rem; }
+    .sf-search__more { width: 2.75rem; height: 2.75rem; }
+  }
 }
 
 /* Outside the layer on purpose: MapLibre's own stylesheet is unlayered and would win.
