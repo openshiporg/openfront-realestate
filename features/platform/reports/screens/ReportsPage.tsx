@@ -4,6 +4,7 @@ import { formatMoney } from '@/features/lib/money'
 import { humanize } from '../../leads/lib/labels'
 import { DataTable, ErrorBanner, Panel, PlatformPage, Stats, Td, trackItemClass } from '../../components/PlatformUI'
 import { getBrokerageReport } from '../actions/reports'
+import { getViewerPermissions } from '../../lib/records'
 
 const sourceLabels: Record<string, string> = { website: 'Website', zillow: 'Zillow', referral: 'Referral', open_house: 'Open house', phone: 'Phone', import: 'Import', unknown: 'Unknown' }
 
@@ -31,12 +32,15 @@ export async function ReportsPage() {
   const sources = Object.entries(report.sourceCounts).sort((a, b) => b[1] - a[1])
   const sourceMax = Math.max(0, ...sources.map(([, value]) => value))
 
+  // Only link to the pipeline for a role that can open it.
+  const canSeePipeline = (await getViewerPermissions().catch(() => null))?.canManageDeals === true
+
   return (
     <PlatformPage
       crumbs={[{ label: 'Reports' }]}
       title="Reports"
       meta={<span className="text-foreground/80">Latest 250 leads, 250 showings and 250 deals · listing counts are current</span>}
-      actions={<Link href="/dashboard/platform/pipeline" className={trackItemClass(false)}>Pipeline <ArrowUpRight aria-hidden className="size-3.5" /></Link>}
+      actions={!canSeePipeline ? null : <Link href="/dashboard/platform/pipeline" className={trackItemClass(false)}>Pipeline <ArrowUpRight aria-hidden className="size-3.5" /></Link>}
       toolbar={<Stats items={[
         ['Active listings', report.activeListings],
         ['Pending listings', report.pendingListings],

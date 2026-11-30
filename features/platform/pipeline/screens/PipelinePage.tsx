@@ -10,6 +10,7 @@ import { dealStages as stages } from '../lib/stages'
 import { getDealOptions } from '../lib/dealWorkspace'
 import { NewDealDrawer } from '../components/DealRecordForms'
 import { DealRowActions } from '../components/DealRowActions'
+import { getViewerPermissions } from '../../lib/records'
 
 const DAY = 864e5
 const CLOSING_WINDOW_DAYS = 14
@@ -114,7 +115,7 @@ function DealRow({ deal }: { deal: PlatformDeal }) {
 export async function PipelinePage({ searchParams }: { searchParams?: Promise<{ view?: string | string[] }> } = {}) {
   const params = searchParams ? await searchParams : {}
   const view = views.find(entry => entry.value === params.view)?.value || 'open'
-  const [{ deals, stats, error }, options] = await Promise.all([getPipelineDeals(), getDealOptions()])
+  const [{ deals, stats, error }, options, viewer] = await Promise.all([getPipelineDeals(), getDealOptions(), getViewerPermissions().catch(() => null)])
 
   const now = Date.now()
   const visible = deals.filter(deal => view === 'all' ? true : view === 'open' ? isOpen(deal) : deal.stage === view)
@@ -144,7 +145,7 @@ export async function PipelinePage({ searchParams }: { searchParams?: Promise<{ 
       title="Pipeline"
       meta={meta}
       actions={<>
-        <Link href="/dashboard/platform/reports" className={trackItemClass(false)}>Reports</Link>
+        {viewer?.canViewReports ? <Link href="/dashboard/platform/reports" className={trackItemClass(false)}>Reports</Link> : null}
         <NewDealDrawer options={options} />
       </>}
       toolbar={!error && deals.length ? (

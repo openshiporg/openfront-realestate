@@ -368,7 +368,8 @@ export function Sidebar({ adminMeta, user, onOpenDialog }: SidebarProps) {
               title: 'Welcome to Openfront',
               description: 'Your store is empty. Click get started to configure your store with products, categories, and regions.',
             }]}
-            onboardingStatus={user?.onboardingStatus}
+            // Setup is the owner's job; staff who joined a running brokerage have nothing to set up.
+            onboardingStatus={(user as any)?.brokerageMemberships?.some((m: any) => m?.brokerage?.status === 'active' && m?.membershipRole !== 'owner') ? 'completed' : user?.onboardingStatus}
             userRole={user?.role}
             onDismiss={async () => {
               try {

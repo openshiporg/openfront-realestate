@@ -154,6 +154,7 @@ export async function getAuthenticatedUser() {
       authenticatedItem {
         ... on User {
           id email name onboardingStatus
+          brokerageMemberships(where: { status: { equals: active } }) { membershipRole brokerage { status } }
           role { canAccessDashboard canManageOnboarding canManagePeople canManageRoles canManageListings canManageLeads canManageShowings canManageDeals canViewReports }
         }
       }
