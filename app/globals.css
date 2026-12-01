@@ -59,6 +59,12 @@
 
 /* Owner decision 2026-11-30 (dec_8689b617, "Make them larger"): every form field reads at 16px at every
  * width, dashboard and storefront. Unlayered on purpose so it wins over text-sm utilities on fields. */
-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea {
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea,
+button[role="combobox"] {
   font-size: 1rem;
+}
+/* Dropdown pickers (Radix Select and the searchable select render a button with role=combobox) are at
+ * least 40px tall on desktop; phones already use 44px through h-11. */
+@media (min-width: 48rem) {
+  button[role="combobox"] { min-height: 2.5rem; }
 }
