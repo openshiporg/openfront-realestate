@@ -38,7 +38,7 @@ function SubmitButton() {
   return (
     <Button 
       type="submit" 
-      className="w-full h-11 py-2 font-medium md:h-9"
+      className="w-full h-11 py-2 font-medium"
       disabled={pending}
     >
       {pending ? (

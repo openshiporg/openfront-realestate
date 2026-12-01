@@ -935,6 +935,8 @@
   .sf-agent-card__links a,
   .sf-footer ul a, .sf-footer address > a,
   .sf-form > .sf-link, .sf-prose__after .sf-link { min-height: 2.75rem; }
+  /* Account rows' text links (View receipt, View home, request a new time) get the 44px floor at every width. */
+  .sf-account .sf-link, .sf-auth__foot .sf-link { min-height: 2.75rem; }
   .sf-agent-card__links a[aria-label^="Email"] { min-width: 2.75rem; justify-content: center; }
   .sf-sheet__handle { height: 2.75rem; }
 
