@@ -8,7 +8,7 @@ import { RentalApplicationForm } from './RentalApplicationForm'
 type Prefill = { name: string; email: string; phone: string } | null
 type Tab = 'tour' | 'question' | 'apply'
 
-export function ListingActionPanel({ propertyId, intent, customer, accountHref, timeZone, timeZoneName, applicationFee = null }: { propertyId: string; intent: 'buy' | 'rent'; customer: Prefill; accountHref: string; timeZone: string | null; timeZoneName: string; applicationFee?: { label: string } | null }) {
+export function ListingActionPanel({ propertyId, intent, customer, accountHref, timeZone, timeZoneName, applicationFee = null, durationMinutes = 60, booked }: { propertyId: string; intent: 'buy' | 'rent'; customer: Prefill; accountHref: string; timeZone: string | null; timeZoneName: string; durationMinutes?: number; booked?: ReadonlyArray<{ startsAt: string; endsAt: string }>; applicationFee?: { label: string } | null }) {
   const [tab, setTab] = useState<Tab>('tour')
 
   useEffect(() => {
@@ -49,7 +49,7 @@ export function ListingActionPanel({ propertyId, intent, customer, accountHref, 
         ))}
       </div>
       <div id="listing-panel-tour" role="tabpanel" aria-labelledby="listing-tab-tour" hidden={tab !== 'tour'}>
-        <ShowingRequestForm propertyId={propertyId} customer={customer} accountHref={accountHref} timeZone={timeZone} timeZoneName={timeZoneName} />
+        <ShowingRequestForm propertyId={propertyId} customer={customer} accountHref={accountHref} timeZone={timeZone} timeZoneName={timeZoneName} durationMinutes={durationMinutes} booked={booked} />
       </div>
       {applicationFee ? (
         <div id="listing-panel-apply" role="tabpanel" aria-labelledby="listing-tab-apply" hidden={tab !== 'apply'}>

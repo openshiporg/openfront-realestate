@@ -3,7 +3,8 @@
 import Link from 'next/link'
 import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
 import { CalendarDays } from 'lucide-react'
-import { localDateTimeToIso, SHOWING_HOURS, withinShowingHours, zonedInputValue, zonedWallTimeToIso } from '@/features/lib/date-time'
+import { localDateTimeToIso, SHOWING_HOURS, withinShowingHours, zonedWallTimeToIso } from '@/features/lib/date-time'
+import { daySlots, showingDays, type BookedSlot, type ShowingSlot } from '@/features/storefront/lib/showing-slots'
 import { createShowingRequest } from '@/features/storefront/lib/data/showings'
 import type { ShowingRequestState } from '@/features/storefront/lib/data/showingRequestResult'
 
@@ -27,35 +28,59 @@ function timeProblem(local: string, timeZone: string | null, timeZoneName: strin
 }
 
 type Prefill = { name: string; email: string; phone: string } | null
+type Day = { day: string; slots: ShowingSlot[] }
 
-export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone = null, timeZoneName = '' }: { propertyId: string; customer: Prefill; accountHref: string; timeZone?: string | null; timeZoneName?: string }) {
+/** One shared empty list, so a home with no bookings does not rebuild its times on every render. */
+const NO_BOOKED: readonly BookedSlot[] = []
+
+const PARTS_OF_DAY: Array<[string, number, number]> = [['Morning', 0, 12], ['Afternoon', 12, 17], ['Evening', 17, 24]]
+const slotHour = (slot: ShowingSlot) => Number(slot.value.slice(11, 13))
+/** A calendar day is formatted at noon UTC so no zone can move it to its neighbour. */
+const dayPart = (day: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`))
+
+export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone = null, timeZoneName = '', durationMinutes = 60, booked = NO_BOOKED }: { propertyId: string; customer: Prefill; accountHref: string; timeZone?: string | null; timeZoneName?: string; durationMinutes?: number; booked?: readonly BookedSlot[] }) {
   const [state, action, pending] = useActionState(createShowingRequest, initialState)
   const requestKey = useRef('')
   const [showingType, setShowingType] = useState<'in_person' | 'virtual'>('in_person')
   const virtual = showingType === 'virtual'
   const [, startTransition] = useTransition()
   const [problem, setProblem] = useState('')
-  const [minTime, setMinTime] = useState<string>()
   const locked = pending || state.uncertain || state.ok
 
-  // The field opens on the earliest bookable half hour, so it carries a real value in ink instead of the
-  // browser's placeholder grey (which cannot be themed). The visitor can change it as before.
-  const [firstSlot, setFirstSlot] = useState<string>()
+  // The open times for the next two weeks, in the home's own time zone. Built in the browser because they
+  // depend on the current minute. The earliest open time starts chosen, so one tap is enough to book.
+  const [days, setDays] = useState<Day[]>([])
+  const [day, setDay] = useState('')
+  const [picked, setPicked] = useState('')
+  // Compared by content: a page refresh hands over a new list with the same bookings, which must not reset the choice.
+  const bookedKey = JSON.stringify(booked)
   useEffect(() => {
     const zone = timeZone || BROWSER_ZONE
-    setMinTime(zonedInputValue(Date.now(), zone))
-    const step = 30 * 60_000
-    let slot = Math.ceil((Date.now() + 60 * 60_000) / step) * step
-    for (let tries = 0; tries < 14 * 48 && !withinShowingHours(slot, zone); tries++) slot += step
-    if (withinShowingHours(slot, zone)) setFirstSlot(zonedInputValue(slot, zone))
-  }, [timeZone])
+    const now = Date.now()
+    const next = showingDays(now, zone).map(value => ({ day: value, slots: daySlots(value, zone, { now, durationMinutes, booked: JSON.parse(bookedKey) as BookedSlot[] }) }))
+    const first = next.find(item => item.slots.some(slot => !slot.taken))
+    setDays(next)
+    setDay(first?.day || next[0]?.day || '')
+    setPicked(first?.slots.find(slot => !slot.taken)?.value || '')
+  }, [timeZone, durationMinutes, bookedKey])
+  const zone = timeZone || BROWSER_ZONE
+  const timeLabel = (slot: ShowingSlot) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone }).format(slot.start)
+  const openDay = days.find(item => item.day === day)
+  const pickedSlot = days.flatMap(item => item.slots).find(slot => slot.value === picked)
+  function chooseDay(next: Day) {
+    setDay(next.day)
+    // Keep the same clock time on the new day when it is open; otherwise take that day's first open time.
+    const same = next.slots.find(slot => !slot.taken && slot.value.slice(11) === picked.slice(11))
+    setPicked((same || next.slots.find(slot => !slot.taken))?.value || '')
+    if (problem) setProblem('')
+  }
 
   // Submitting through a transition (not the form action prop) keeps what the shopper typed when the server refuses it.
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
     const local = String(formData.get('requestedStart') || '')
-    const issue = timeProblem(local, timeZone, timeZoneName) || (!String(formData.get('email') || '').trim() && !String(formData.get('phone') || '').trim() ? 'Add an email or phone number.' : '')
+    const issue = (local ? timeProblem(local, timeZone, timeZoneName) : 'Choose a day and time.') || (!String(formData.get('email') || '').trim() && !String(formData.get('phone') || '').trim() ? 'Add an email or phone number.' : '')
     setProblem(issue)
     if (issue) return
     requestKey.current ||= crypto.randomUUID()
@@ -76,8 +101,38 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
           <label><input type="radio" name="showingType" value="virtual" checked={virtual} onChange={() => setShowingType('virtual')} /><span className="sf-track__item">Virtual</span></label>
         </div>
         {virtual ? <p className="sf-hint" style={{ marginTop: 0 }}>Video call. Your advisor emails the link once the time is confirmed.</p> : null}
-        <label><span>Preferred time{timeZoneName ? ` (${timeZoneName})` : ''}</span><input key={firstSlot || "empty"} className="sf-field" name="requestedStart" type="datetime-local" required min={minTime} defaultValue={firstSlot} aria-describedby="showing-time-hint" /></label>
-        <p id="showing-time-hint" className="sf-hint">{HOURS_LABEL}{timeZoneName ? `, ${timeZoneName}` : ''}</p>
+        <div className="sf-slots">
+          <p className="sf-slots__label" id="showing-day-label">Day{timeZoneName ? ` (${timeZoneName})` : ''}</p>
+          <div className="sf-slots__days" role="radiogroup" aria-labelledby="showing-day-label">
+            {days.map(item => {
+              const open = item.slots.some(slot => !slot.taken)
+              return (
+                <button key={item.day} type="button" role="radio" aria-checked={item.day === day} disabled={!open} className="sf-slots__day" onClick={() => chooseDay(item)} aria-label={`${dayPart(item.day, { weekday: 'long', month: 'long', day: 'numeric' })}${open ? '' : ', no times'}`}>
+                  <span>{dayPart(item.day, { weekday: 'short' })}</span>
+                  <b className="sf-num">{dayPart(item.day, { day: 'numeric' })}</b>
+                  <span>{dayPart(item.day, { month: 'short' })}</span>
+                </button>
+              )
+            })}
+          </div>
+          {openDay ? PARTS_OF_DAY.map(([label, from, to]) => {
+            const slots = openDay.slots.filter(slot => slotHour(slot) >= from && slotHour(slot) < to)
+            return slots.length ? (
+              <div key={label} className="sf-slots__part" role="radiogroup" aria-label={`${label} times`}>
+                <p className="sf-slots__label">{label}</p>
+                <div className="sf-slots__times">
+                  {slots.map(slot => (
+                    <button key={slot.value} type="button" role="radio" aria-checked={slot.value === picked} disabled={slot.taken} className="sf-slots__time sf-num" onClick={() => { setPicked(slot.value); if (problem) setProblem('') }} aria-label={slot.taken ? `${timeLabel(slot)}, booked` : undefined}>{timeLabel(slot)}</button>
+                  ))}
+                </div>
+              </div>
+            ) : null
+          }) : null}
+          <input type="hidden" name="requestedStart" value={picked} />
+          <p id="showing-time-hint" className="sf-hint" aria-live="polite">
+            {pickedSlot ? `${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone }).format(pickedSlot.start)}${timeZoneName ? ` ${timeZoneName}` : ''}` : days.length ? 'Choose a day and time.' : `${HOURS_LABEL}${timeZoneName ? `, ${timeZoneName}` : ''}`}
+          </p>
+        </div>
         <label><span>Name</span><input className="sf-field" name="name" required autoComplete="name" defaultValue={customer?.name || ''} /></label>
         <div className="sf-form-row">
           <label><span>Email</span><input className="sf-field" name="email" type="email" autoComplete="email" required={virtual} defaultValue={customer?.email || ''} /></label>

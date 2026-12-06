@@ -175,6 +175,11 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         isHero: Boolean!
       }
 
+      type PublicBookedShowing {
+        startsAt: String!
+        endsAt: String!
+      }
+
       type PublicOpenHouse {
         id: ID!
         title: String!
@@ -218,6 +223,8 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         assignedAgent: PublicRealEstateAgent
         media: [PublicRealEstateMedia!]!
         openHouses: [PublicOpenHouse!]!
+        showingDurationMinutes: Int!
+        bookedShowings: [PublicBookedShowing!]!
       }
 
       input StartApplicationFeeCheckoutInput {

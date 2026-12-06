@@ -78,6 +78,9 @@ export type StorefrontProperty = {
   } | null
   media: StorefrontPropertyMedia[]
   openHouses: Array<{ id: string; title: string; startsAt: string; endsAt: string; hostName: string }>
+  /** Only loaded on the home's own page. */
+  showingDurationMinutes?: number
+  bookedShowings?: Array<{ startsAt: string; endsAt: string }>
 }
 
 type ListingsResponse = { publicRealEstateListings: StorefrontProperty[] }
@@ -209,7 +212,7 @@ export async function getStorefrontListingBySlug(slug: string) {
   if (!brokerageSlug) return { listing: null, error: UNAVAILABLE }
   const response = await keystoneClient<ListingResponse>(`
     query StorefrontListing($brokerageSlug: String!, $slug: String!) {
-      publicRealEstateListing(brokerageSlug: $brokerageSlug, slug: $slug) { ${LISTING_SELECTION} }
+      publicRealEstateListing(brokerageSlug: $brokerageSlug, slug: $slug) { ${LISTING_SELECTION} showingDurationMinutes bookedShowings { startsAt endsAt } }
     }
   `, { brokerageSlug, slug }, { cache: 'no-store' })
 

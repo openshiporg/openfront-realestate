@@ -150,8 +150,13 @@ function coordinate(value: unknown, limit: number) {
   return Number.isFinite(number) && Math.abs(number) <= limit && number !== 0 ? number : null
 }
 
-function toPublicListing(property: any, media: readonly any[], openHouses: readonly any[]) {
+type ShowingCalendar = { durationMinutes: number; booked: Array<{ startsAt: string; endsAt: string }> }
+const NO_CALENDAR: ShowingCalendar = { durationMinutes: 60, booked: [] }
+
+function toPublicListing(property: any, media: readonly any[], openHouses: readonly any[], calendar: ShowingCalendar = NO_CALENDAR) {
   return {
+    showingDurationMinutes: calendar.durationMinutes,
+    bookedShowings: calendar.booked,
     id: property.id,
     title: property.title,
     slug: property.slug,
@@ -211,6 +216,28 @@ async function findPublicMedia(context: Context, propertyId: string) {
     take: PUBLIC_LISTING_MEDIA_LIMIT,
     query: 'title mediaType url image { id extension } altText caption sortOrder isHero',
   })
+}
+
+/**
+ * When this home is already booked, so the storefront can offer only open times. Times only: no names,
+ * no agent. Same rule the request itself enforces (confirmed showings for the home).
+ */
+async function findShowingCalendar(context: Context, propertyId: string, brokerageId: string): Promise<ShowingCalendar> {
+  const now = Date.now()
+  const [settings, showings] = await Promise.all([
+    context.sudo().query.BrokerageSettings.findMany({ where: { brokerage: { id: { equals: brokerageId } } }, orderBy: [{ createdAt: 'asc' }], take: 1, query: 'showingDurationMinutes' }),
+    context.sudo().query.Showing.findMany({
+      where: { property: { id: { equals: propertyId } }, status: { equals: 'scheduled' }, scheduledStart: { gt: new Date(now - 240 * 60_000).toISOString(), lt: new Date(now + 21 * 86400_000).toISOString() } },
+      orderBy: [{ scheduledStart: 'asc' }],
+      take: 200,
+      query: 'scheduledStart scheduledEnd',
+    }),
+  ])
+  return {
+    durationMinutes: Math.min(Math.max(settings[0]?.showingDurationMinutes || 60, 15), 240),
+    // A record with no end reserves the longest showing, as the request check does.
+    booked: showings.map(showing => ({ startsAt: showing.scheduledStart, endsAt: showing.scheduledEnd || new Date(Date.parse(showing.scheduledStart) + 240 * 60_000).toISOString() })),
+  }
 }
 
 async function findPublicOpenHouses(context: Context, propertyId: string, brokerageId: string) {
@@ -294,11 +321,12 @@ export async function publicRealEstateListing(
   const property = properties[0]
   if (!property) return null
   if (!await hasPublicListingAuthority(context, property)) return null
-  const [media, openHouses] = await Promise.all([
+  const [media, openHouses, calendar] = await Promise.all([
     findPublicMedia(context, property.id),
     findPublicOpenHouses(context, property.id, property.brokerage.id),
+    findShowingCalendar(context, property.id, property.brokerage.id),
   ])
-  return toPublicListing(property, media, openHouses)
+  return toPublicListing(property, media, openHouses, calendar)
 }
 
 const SAVED_HOME_STATUSES = ['saved', 'interested'] as const

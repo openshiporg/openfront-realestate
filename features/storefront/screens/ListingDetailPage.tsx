@@ -18,7 +18,7 @@ import { SearchSplit } from '@/features/storefront/components/SearchSplit'
 import { estimatedMonthly } from '@/features/storefront/lib/mortgage'
 import { getCustomer } from '@/features/storefront/lib/data/account'
 import { getSavedPropertyIds } from '@/features/storefront/lib/data/saved'
-import { getStorefrontListingBySlug, getStorefrontListings } from '@/features/storefront/lib/data/properties'
+import { getStorefrontListingBySlug, getStorefrontListings, type StorefrontProperty } from '@/features/storefront/lib/data/properties'
 import { getBrokerageSettings } from '@/features/storefront/lib/data/settings'
 import { ListingGallery } from '@/features/storefront/components/ListingGallery'
 import { emailHref, formatLocation, formatPrice, formatPricePerSqFt, formatPriceShort, initials, listingAddress, listingStatusLabel, listingStatusPlate, listingTone, phoneHref, propertyTypeLabel, resultsHeading } from '@/features/storefront/lib/format'
@@ -290,7 +290,7 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
 
             <div className="sf-detail-body__aside">
               {forSale ? <MortgageEstimate price={price} hoaMonthly={hoaMonthly} /> : null}
-              <ListingActionPanel applicationFee={rental && listing.applicationFeeMinor ? { label: formatMoney((listing.applicationFeeMinor / 100).toFixed(2)) } : null} propertyId={listing.id} intent={listing.listingType === 'rent' ? 'rent' : 'buy'} customer={prefill} accountHref={accountHref} timeZone={listingTimeZone} timeZoneName={listingTimeZone ? timeZoneLabel(listingTimeZone) : ''} />
+              <ListingActionPanel applicationFee={rental && listing.applicationFeeMinor ? { label: formatMoney((listing.applicationFeeMinor / 100).toFixed(2)) } : null} propertyId={listing.id} intent={listing.listingType === 'rent' ? 'rent' : 'buy'} customer={prefill} accountHref={accountHref} timeZone={listingTimeZone} timeZoneName={listingTimeZone ? timeZoneLabel(listingTimeZone) : ''} durationMinutes={listing.showingDurationMinutes} booked={listing.bookedShowings} />
             </div>
           </div>
         </SearchSplit>
