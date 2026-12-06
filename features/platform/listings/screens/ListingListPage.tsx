@@ -1,3 +1,4 @@
+import { thumbUrl } from '@/features/lib/thumb'
 import Link from 'next/link'
 import { canChangeListing, getViewerPermissions } from '../../lib/records'
 import { cn } from '@/lib/utils'
@@ -68,7 +69,7 @@ function ListingRow({ item, now, canChange }: { item: PlatformListing; now: numb
         <div className="flex min-w-0 items-center gap-3">
           <div
             className="hidden h-9 w-12 shrink-0 rounded-[4px] bg-muted bg-cover bg-center sm:block"
-            style={item.primaryImageUrl ? { backgroundImage: `url(${item.primaryImageUrl})` } : undefined}
+            style={item.primaryImageUrl ? { backgroundImage: `url("${thumbUrl(item.primaryImageUrl, 128)}")` } : undefined}
             role="img"
             aria-label={item.primaryImageUrl ? `${item.title} photo` : 'No photo'}
           />

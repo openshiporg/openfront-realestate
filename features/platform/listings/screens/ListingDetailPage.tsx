@@ -1,3 +1,5 @@
+import { thumbUrl } from '@/features/lib/thumb'
+import { publicMediaImagePath } from '@/features/keystone/lib/propertyMediaSource'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowUpRight } from 'lucide-react'
@@ -15,6 +17,11 @@ import { listingStatuses } from '../lib/listingStatus'
 
 const openHouseTones: Record<string, Tone> = { scheduled: 'sky', completed: 'emerald', cancelled: 'zinc' }
 const typeLabels: Record<string, string> = { house: 'House', condo: 'Condo', townhome: 'Townhome', multi_family: 'Multi-family', land: 'Land', commercial: 'Commercial' }
+
+/** The uploaded photo at its permanent address, else the link the item carries. */
+function mediaAddress(item: { url: string; image?: { id: string; extension: string } | null }) {
+  return publicMediaImagePath(item, url => url || '')
+}
 
 function mediaPreview(url: string, mediaType: string) {
   return mediaType === 'photo' || mediaType === 'floor_plan' ? url : ''
@@ -81,8 +88,8 @@ export async function ListingDetailPage({ params }: { params: Promise<{ id: stri
               <ul className="grid gap-3 sm:grid-cols-2">
                 {media.map(item => (
                   <li key={item.id} className="overflow-hidden rounded-[6px] border border-border">
-                    {mediaPreview(item.image?.url || item.url, item.mediaType)
-                      ? <div className="aspect-[4/3] bg-muted bg-cover bg-center" style={{ backgroundImage: `url(${item.image?.url || item.url})` }} role="img" aria-label={item.altText || item.title} />
+                    {mediaPreview(mediaAddress(item), item.mediaType)
+                      ? <div className="aspect-[4/3] bg-muted bg-cover bg-center" style={{ backgroundImage: `url("${thumbUrl(mediaAddress(item), 640)}")` }} role="img" aria-label={item.altText || item.title} />
                       : <a href={item.url} className="flex aspect-[4/3] items-center justify-center bg-muted text-sm text-muted-foreground hover:underline">{label({ virtual_tour: 'Virtual tour', video: 'Video', document: 'Document' }, item.mediaType)}</a>}
                     <div className="space-y-2 p-3">
                       <TitleLine as="h3" status={item.isHero ? 'Cover' : `#${item.sortOrder}`} headingClassName="text-sm">{item.title}</TitleLine>
