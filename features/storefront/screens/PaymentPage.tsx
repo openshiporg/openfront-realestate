@@ -43,7 +43,7 @@ export default async function PaymentPage({ params, searchParams }: PageProps) {
               <h1>Payment received</h1>
             </div>
             <p className="sf-signplate__price"><span className="sf-num">{usd(payment.amountMinor, payment.currency)}</span></p>
-            <dl className="sf-facts">
+            <dl className="sf-facts sf-facts--pairs">
               <div><dt>Paid for</dt><dd>{payment.description}</dd></div>
               {payment.payerName ? <div><dt>Paid by</dt><dd>{payment.payerName}</dd></div> : null}
               {payment.paidAt ? <div><dt>Paid on</dt><dd><LocalDateTime value={payment.paidAt} options={paidOn} /></dd></div> : null}
