@@ -1,7 +1,8 @@
 'use client'
 
 import { useActionState, useTransition, type FormEvent } from 'react'
-import { Send } from 'lucide-react'
+import Link from 'next/link'
+import { CircleCheck, Send } from 'lucide-react'
 import { createSellerInquiry, type InquiryState } from '@/features/storefront/lib/data/leads'
 
 const initialState: InquiryState = { ok: false, message: '' }
@@ -15,6 +16,18 @@ export function SellerInquiryForm({ customer = null }: { customer?: { name: stri
     const formData = new FormData(event.currentTarget)
     startTransition(() => action(formData))
   }
+  // Once the request is in, the form gives way to a plain record of what happens next.
+  if (state.ok) {
+    return (
+      <div className="sf-sent" role="status">
+        <CircleCheck aria-hidden />
+        <h2>Request sent</h2>
+        <p>{state.message.replace(/^Request sent\.\s*/, '') || 'An agent will call or email you.'}</p>
+        <Link href="/listings" className="sf-btn sf-btn--outline sf-btn--block">Browse homes</Link>
+      </div>
+    )
+  }
+
   return (
     <form onSubmit={submit} className="sf-form">
       <fieldset disabled={pending || state.ok} className="sf-form">

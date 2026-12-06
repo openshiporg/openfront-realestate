@@ -1,7 +1,8 @@
 'use client'
 
 import { useActionState, useState, useTransition, type FormEvent } from 'react'
-import { Send } from 'lucide-react'
+import Link from 'next/link'
+import { CircleCheck, Send } from 'lucide-react'
 import { createListingInquiry, type InquiryState } from '@/features/storefront/lib/data/leads'
 
 const initialState: InquiryState = { ok: false, message: '' }
@@ -22,6 +23,18 @@ export function ListingInquiryForm({ propertyId, intent, customer = null }: { pr
     if (!issue) startTransition(() => action(formData))
   }
   const message = problem || state.message
+
+  // Once the question is in, the form gives way to a plain record of what happens next.
+  if (state.ok && !problem) {
+    return (
+      <div className="sf-sent" role="status">
+        <CircleCheck aria-hidden />
+        <h2>Message sent</h2>
+        <p>{state.message.replace(/^Message sent\.\s*/, '') || 'An advisor will be in touch.'}</p>
+        {customer ? <Link href="/account/questions" className="sf-btn sf-btn--outline sf-btn--block">My questions</Link> : null}
+      </div>
+    )
+  }
 
   return (
     <form onSubmit={submit} className="sf-form">
