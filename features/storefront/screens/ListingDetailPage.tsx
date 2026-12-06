@@ -27,6 +27,9 @@ import { stateTimeZone, timeZoneLabel } from '@/features/lib/date-time'
 import { ListingActionPanel } from './ListingActionPanel'
 import { storefrontOrigin } from '@/features/storefront/lib/metadata'
 import { Photo } from '@/features/storefront/components/Photo'
+import { HomePhotoFallback } from '@/features/storefront/components/HomePhotoFallback'
+import { moreHomes } from '@/features/storefront/lib/more-homes'
+import { listingFacts } from './ListingCard'
 
 type ListingDetailProps = { params: Promise<{ slug: string }> }
 
@@ -166,6 +169,8 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
   const listingTimeZone = stateTimeZone(listing.state)
 
   const nearbyListings = [listing, ...nearby.listings.filter(item => item.id !== listing.id)]
+  const suggested = moreHomes(listing, nearby.listings)
+  const sameKind = suggested.length > 0 && suggested.every(item => item.listingType === listing.listingType)
   const pins = listingPins(nearbyListings, item => formatPriceShort(item), { fullPrice: formatPrice, savedIds })
   const hoaMonthly = Number(listing.hoaFee) > 0 ? Number(listing.hoaFee) : 0
   const price = Number(listing.price)
@@ -292,6 +297,31 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
               {forSale ? <MortgageEstimate price={price} hoaMonthly={hoaMonthly} /> : null}
               <ListingActionPanel applicationFee={rental && listing.applicationFeeMinor ? { label: formatMoney((listing.applicationFeeMinor / 100).toFixed(2)) } : null} propertyId={listing.id} intent={listing.listingType === 'rent' ? 'rent' : 'buy'} customer={prefill} accountHref={accountHref} timeZone={listingTimeZone} timeZoneName={listingTimeZone ? timeZoneLabel(listingTimeZone) : ''} durationMinutes={listing.showingDurationMinutes} booked={listing.bookedShowings} />
             </div>
+
+            {suggested.length ? (
+              <section className="sf-prose sf-more" aria-labelledby="more-homes-title">
+                <div className="sf-more__head">
+                  <h2 id="more-homes-title">{sameKind ? (listing.listingType === 'rent' ? 'More homes for rent' : 'More homes for sale') : 'More homes'}</h2>
+                  <Link href={sameKind ? `/listings?type=${listing.listingType === 'rent' ? 'rent' : 'sale'}` : '/listings'} className="sf-link">View all</Link>
+                </div>
+                <ul className="sf-more__list">
+                  {suggested.map(item => (
+                    <li key={item.id}>
+                      <Link href={`/listings/${item.slug}`} className="sf-more__item">
+                        <span className="sf-more__photo">
+                          {item.imagePath ? <Photo src={item.imagePath} sizes="(min-width: 64rem) 9rem, 7rem" /> : <HomePhotoFallback label={listingAddress(item)} showLabel={false} />}
+                        </span>
+                        <span className="sf-more__text">
+                          <strong className="sf-num">{formatPrice(item)}</strong>
+                          <span>{listingAddress(item)}</span>
+                          <span className="sf-more__facts">{[...listingFacts(item).map(([value, unit]) => `${value} ${unit}`), item.neighborhood || item.city].filter(Boolean).join(' · ')}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
           </div>
         </SearchSplit>
       </main>

@@ -706,7 +706,23 @@
     .sf-detail-body { grid-template-columns: minmax(0, 1fr) minmax(0, 23rem); gap: 2rem; border-top: 0; padding-top: 0; }
     .sf-detail-body__aside { padding-top: 1.25rem; border-top: 1px solid var(--sf-line); }
     .sf-detail-body__main { padding-top: 1.75rem; }
+    /* More homes sits under the details, beside the taller request panel, instead of below it. */
+    .sf-detail-body { grid-template-rows: auto 1fr; }
+    .sf-detail-body__aside { grid-column: 2; grid-row: 1 / span 2; }
+    .sf-more { grid-column: 1; grid-row: 2; align-self: start; }
   }
+  .sf-more__head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+  .sf-more__list { display: grid; gap: 0.75rem; }
+  .sf-more__item { display: grid; grid-template-columns: 7rem minmax(0, 1fr); align-items: center; gap: 0.875rem; min-height: 5.25rem; border: 1px solid var(--sf-line); border-radius: var(--sf-radius); background: var(--sf-paper); overflow: hidden; transition: box-shadow 180ms var(--sf-ease), border-color 180ms var(--sf-ease); }
+  .sf-more__item:hover { border-color: var(--sf-green); box-shadow: var(--sf-shadow); }
+  .sf-more__item:focus-visible { outline: 2px solid var(--sf-green); outline-offset: 2px; }
+  .sf-more__photo { position: relative; align-self: stretch; min-height: 5.25rem; background: var(--sf-paper-3); overflow: hidden; }
+  .sf-more__photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .sf-more__text { display: grid; gap: 0.125rem; min-width: 0; padding: 0.625rem 0.875rem 0.625rem 0; color: var(--sf-ink); font-size: 0.9375rem; line-height: 1.35; }
+  .sf-more__text strong { font-family: var(--sf-serif); font-weight: 500; font-size: 1.375rem; line-height: 1.1; color: var(--sf-green-deep); }
+  .sf-more__text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sf-more__facts { color: var(--sf-muted); font-size: 0.8125rem; }
+  @media (min-width: 64rem) { .sf-more__item { grid-template-columns: 9rem minmax(0, 1fr); min-height: 6.5rem; } .sf-more__photo { min-height: 6.5rem; } }
   .sf-prose { display: grid; gap: 0.875rem; }
   .sf-prose h2 { font-family: var(--sf-serif); font-weight: 500; font-size: 1.875rem; line-height: 1.1; letter-spacing: -0.01em; }
   .sf-prose > p { max-width: 40ch; color: var(--sf-ink); font-size: 1.1875rem; line-height: 1.55; }
