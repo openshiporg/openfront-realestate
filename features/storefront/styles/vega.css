@@ -956,6 +956,13 @@
   .sf-agent-card__links a[aria-label^="Email"] { min-width: 2.75rem; justify-content: center; }
   .sf-sheet__handle { height: 2.75rem; }
 
+  .sf-sent { display: grid; justify-items: start; gap: 0.5rem; padding: 0.25rem 0 0.5rem; }
+  .sf-sent > svg { width: 2rem; height: 2rem; color: var(--sf-green); }
+  .sf-sent h2 { font-family: var(--sf-serif); font-weight: 500; font-size: 1.625rem; line-height: 1.15; }
+  .sf-sent p { color: var(--sf-ink-2); font-size: 0.9375rem; line-height: 1.5; }
+  .sf-sent .sf-sent__when { color: var(--sf-ink); font-weight: 600; font-size: 1rem; }
+  .sf-sent .sf-btn { margin-top: 0.5rem; }
+
   /* Showing times: a strip of days, then the open times for the chosen day. Booked times stay visible, struck through. */
   .sf-slots { display: grid; gap: 0.625rem; min-width: 0; }
   .sf-slots__label { color: var(--sf-ink-2); font-size: 0.8125rem; font-weight: 600; }

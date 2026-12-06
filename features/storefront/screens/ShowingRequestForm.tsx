@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useActionState, useEffect, useRef, useState, useTransition, type FormEvent } from 'react'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, CircleCheck } from 'lucide-react'
 import { localDateTimeToIso, SHOWING_HOURS, withinShowingHours, zonedWallTimeToIso } from '@/features/lib/date-time'
 import { daySlots, showingDays, type BookedSlot, type ShowingSlot } from '@/features/storefront/lib/showing-slots'
 import { createShowingRequest } from '@/features/storefront/lib/data/showings'
@@ -41,6 +41,8 @@ const dayPart = (day: string, options: Intl.DateTimeFormatOptions) => new Intl.D
 export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone = null, timeZoneName = '', durationMinutes = 60, booked = NO_BOOKED }: { propertyId: string; customer: Prefill; accountHref: string; timeZone?: string | null; timeZoneName?: string; durationMinutes?: number; booked?: readonly BookedSlot[] }) {
   const [state, action, pending] = useActionState(createShowingRequest, initialState)
   const requestKey = useRef('')
+  /** What was asked for, kept for the confirmation once the request is in. */
+  const [sent, setSent] = useState('')
   const [showingType, setShowingType] = useState<'in_person' | 'virtual'>('in_person')
   const virtual = showingType === 'virtual'
   const [, startTransition] = useTransition()
@@ -65,6 +67,7 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
   }, [timeZone, durationMinutes, bookedKey])
   const zone = timeZone || BROWSER_ZONE
   const timeLabel = (slot: ShowingSlot) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone }).format(slot.start)
+  const whenLabel = (slot?: ShowingSlot) => slot ? `${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone }).format(slot.start)}${timeZoneName ? ` ${timeZoneName}` : ''}` : ''
   const openDay = days.find(item => item.day === day)
   const pickedSlot = days.flatMap(item => item.slots).find(slot => slot.value === picked)
   function chooseDay(next: Day) {
@@ -85,10 +88,26 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
     if (issue) return
     requestKey.current ||= crypto.randomUUID()
     formData.set('idempotencyKey', requestKey.current)
+    setSent(`${whenLabel(pickedSlot)}${virtual ? ', video call' : ', in person'}`)
     formData.set('requestedStart', toIso(local, timeZone))
     startTransition(() => action(formData))
   }
   const message = problem || state.message
+
+  // Once the request is in, the picker gives way to a plain record of what was asked for and what happens next.
+  if (state.ok && !problem) {
+    return (
+      <div className="sf-sent" role="status">
+        <CircleCheck aria-hidden />
+        <h2>Request sent</h2>
+        {sent ? <p className="sf-sent__when">{sent}</p> : null}
+        <p>{state.message.replace(/^Request sent\.\s*/, '') || 'An advisor will contact you to confirm the time.'}</p>
+        {customer
+          ? <Link href="/account" className="sf-btn sf-btn--outline sf-btn--block">My showings</Link>
+          : <Link href={accountHref} className="sf-btn sf-btn--outline sf-btn--block">Sign in to track showings</Link>}
+      </div>
+    )
+  }
 
   return (
     <form onSubmit={submit} onChange={() => { if (problem) setProblem('') }} className="sf-form">
@@ -130,7 +149,7 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
           }) : null}
           <input type="hidden" name="requestedStart" value={picked} />
           <p id="showing-time-hint" className="sf-hint" aria-live="polite">
-            {pickedSlot ? `${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone }).format(pickedSlot.start)}${timeZoneName ? ` ${timeZoneName}` : ''}` : days.length ? 'Choose a day and time.' : `${HOURS_LABEL}${timeZoneName ? `, ${timeZoneName}` : ''}`}
+            {pickedSlot ? whenLabel(pickedSlot) : days.length ? 'Choose a day and time.' : `${HOURS_LABEL}${timeZoneName ? `, ${timeZoneName}` : ''}`}
           </p>
         </div>
         <label><span>Name</span><input className="sf-field" name="name" required autoComplete="name" defaultValue={customer?.name || ''} /></label>
