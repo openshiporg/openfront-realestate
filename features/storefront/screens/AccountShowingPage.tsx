@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, CalendarPlus } from 'lucide-react'
-import { LocalDateTime } from '@/features/platform/showings/components/LocalDateTime'
+import { ShowingTime } from '../components/ShowingTime'
 import { CancelShowingButton } from '../components/CancelShowingButton'
 import { getCustomer, getCustomerShowing } from '../lib/data/account'
 import { getStorefrontListingBySlug } from '../lib/data/properties'
@@ -37,8 +37,8 @@ export default async function AccountShowingPage({ params }: Props) {
     <div className="sf-panel">
       <dl className="sf-facts">
         <div><dt>Status</dt><dd>{showingStatusLabel(showing.status)}</dd></div>
-        <div><dt>Time</dt><dd><LocalDateTime value={time.start} options={when} /></dd></div>
-        {time.movedFrom ? <div><dt>You asked for</dt><dd><LocalDateTime value={time.movedFrom} options={when} /></dd></div> : null}
+        <div><dt>Time</dt><dd><ShowingTime value={time.start} timeZone={showing.timeZone} options={when} /></dd></div>
+        {time.movedFrom ? <div><dt>You asked for</dt><dd><ShowingTime value={time.movedFrom} timeZone={showing.timeZone} options={when} /></dd></div> : null}
         <div><dt>Visit</dt><dd>{showingTypeLabel(showing.showingType)}</dd></div>
         {listing ? <div><dt>Address</dt><dd>{formatLocation(listing)}</dd></div> : null}
       </dl>

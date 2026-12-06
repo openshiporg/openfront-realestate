@@ -1,6 +1,7 @@
 import type { Context } from '.keystone/types'
 
 import { enqueueDomainEvent } from '../lib/domainEvents'
+import { stateTimeZone } from '../../lib/date-time'
 import { reconcileLeadStatusAfterShowing } from '../lib/showingPolicy'
 
 /** Customer identities reuse the family User/password/session system, but never
@@ -31,13 +32,15 @@ export async function customerShowingHistory(_root: unknown, { brokerageSlug, id
     customer: { id: { equals: actor } }, brokerage: { slug: { equals: brokerageSlug }, status: { equals: 'active' } },
     ...(id ? { id: { equals: id } } : {}),
   }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100,
-    query: 'id status showingType scheduledStart scheduledEnd requestSnapshot' })
+    query: 'id status showingType scheduledStart scheduledEnd requestSnapshot property { state }' })
   return rows.map(row => {
     const snapshot = row.requestSnapshot && typeof row.requestSnapshot === 'object' && !Array.isArray(row.requestSnapshot) ? row.requestSnapshot : {}
     return { id: row.id, status: row.status, showingType: row.showingType, scheduledStart: row.scheduledStart, scheduledEnd: row.scheduledEnd,
       listingTitle: typeof snapshot.listingTitle === 'string' ? snapshot.listingTitle : 'Residence',
       listingSlug: typeof snapshot.listingSlug === 'string' ? snapshot.listingSlug : '',
-      requestedStart: typeof snapshot.scheduledStart === 'string' ? snapshot.scheduledStart : row.scheduledStart }
+      requestedStart: typeof snapshot.scheduledStart === 'string' ? snapshot.scheduledStart : row.scheduledStart,
+      // The home's own time zone, so the shopper reads the same clock time they picked on the listing.
+      timeZone: stateTimeZone(row.property?.state) }
   })
 }
 

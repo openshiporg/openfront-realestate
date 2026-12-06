@@ -8557,6 +8557,7 @@ type CustomerShowing {
   listingTitle: String!
   listingSlug: String!
   requestedStart: String!
+  timeZone: String
 }
 
 type CustomerSavedProperty {

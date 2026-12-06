@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { LocalDateTime } from '@/features/platform/showings/components/LocalDateTime'
+import { ShowingTime } from '../components/ShowingTime'
 import { getCustomer, getCustomerShowings } from '../lib/data/account'
 import { CancelShowingButton } from '../components/CancelShowingButton'
 import { showingStatusLabel, showingTone, showingTypeLabel } from '../lib/format'
@@ -39,8 +39,8 @@ export default async function AccountPage() {
               <h2><Link href={`/account/showings/${encodeURIComponent(showing.id)}`}>{showing.listingTitle}</Link></h2>
               <p className="sf-trip__meta">
                 <span className="sf-plate" data-tone={showingTone(showing.status)}>{showingStatusLabel(showing.status)}</span>
-                <LocalDateTime className="sf-num" value={time.start} options={requestedTime} />
-                {time.movedFrom ? <span className="sf-moved">New time, moved from <LocalDateTime className="sf-num" value={time.movedFrom} options={shortTime} /></span> : null}
+                <ShowingTime className="sf-num" value={time.start} timeZone={showing.timeZone} options={requestedTime} />
+                {time.movedFrom ? <span className="sf-moved">New time, moved from <ShowingTime className="sf-num" value={time.movedFrom} timeZone={showing.timeZone} options={shortTime} /></span> : null}
                 <span>{showingTypeLabel(showing.showingType)}{showing.showingType === 'virtual' && ['requested', 'scheduled'].includes(showing.status) ? ', link sent by your advisor' : ''}</span>
               </p>
             </div>

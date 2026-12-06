@@ -321,7 +321,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
 
       type CustomerRegistrationResult { ok: Boolean! message: String! }
       input RealEstateCustomerInput { name: String! email: String! password: String! brokerageSlug: String! }
-      type CustomerShowing { id: ID! status: String! showingType: String! scheduledStart: String! scheduledEnd: String listingTitle: String! listingSlug: String! requestedStart: String! }
+      type CustomerShowing { id: ID! status: String! showingType: String! scheduledStart: String! scheduledEnd: String listingTitle: String! listingSlug: String! requestedStart: String! timeZone: String }
       type CustomerSavedProperty { id: ID! propertyId: ID! }
       type CustomerPayment { id: ID! token: String! purpose: String! status: String! amountMinor: Int! currency: String! paidAt: String requestedAt: String! listingTitle: String! listingSlug: String! canPay: Boolean! }
       type CustomerInquiry { id: ID! message: String! sentAt: String! listingTitle: String! listingSlug: String! status: String! }

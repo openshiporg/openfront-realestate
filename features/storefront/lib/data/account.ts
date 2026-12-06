@@ -9,7 +9,7 @@ import { RESET_EMAIL_UNAVAILABLE } from '@/features/storefront/lib/passwordReset
 import { getStorefrontBrokerageSlug } from '@/features/storefront/lib/brokerage'
 
 export type CustomerSession = { id: string; name: string; email: string; phone: string }
-export type CustomerShowing = { id: string; status: string; showingType: string; scheduledStart: string; scheduledEnd: string | null; listingTitle: string; listingSlug: string; requestedStart: string }
+export type CustomerShowing = { id: string; status: string; showingType: string; scheduledStart: string; scheduledEnd: string | null; listingTitle: string; listingSlug: string; requestedStart: string; timeZone?: string | null }
 
 export async function getCustomer(): Promise<CustomerSession | null> {
   const result = await keystoneClient<{ authenticatedItem: (Omit<CustomerSession, 'phone'> & { phone: string | null }) | null }>('query CustomerSession { authenticatedItem { ... on User { id name email phone } } }', {}, { cache: 'no-store' })
@@ -20,7 +20,7 @@ export async function getCustomer(): Promise<CustomerSession | null> {
 export async function getCustomerShowings() {
   const brokerageSlug = await getStorefrontBrokerageSlug()
   if (!brokerageSlug) return { items: [] as CustomerShowing[], error: 'Your showings could not be loaded.' }
-  const result = await keystoneClient<{ customerShowingHistory: CustomerShowing[] }>(`query CustomerShowings($brokerageSlug: String!) { customerShowingHistory(brokerageSlug: $brokerageSlug) { id status showingType scheduledStart scheduledEnd listingTitle listingSlug requestedStart } }`, { brokerageSlug }, { cache: 'no-store' })
+  const result = await keystoneClient<{ customerShowingHistory: CustomerShowing[] }>(`query CustomerShowings($brokerageSlug: String!) { customerShowingHistory(brokerageSlug: $brokerageSlug) { id status showingType scheduledStart scheduledEnd listingTitle listingSlug requestedStart timeZone } }`, { brokerageSlug }, { cache: 'no-store' })
   return result.success ? { items: result.data.customerShowingHistory, error: null } : { items: [] as CustomerShowing[], error: 'Your showings could not be loaded.' }
 }
 
@@ -141,6 +141,6 @@ export async function cancelCustomerShowing(_previous: CancelShowingState, form:
 export async function getCustomerShowing(id: string) {
   const brokerageSlug = await getStorefrontBrokerageSlug()
   if (!brokerageSlug || !id || id.length > 200) return null
-  const result = await keystoneClient<{ customerShowingHistory: CustomerShowing[] }>(`query CustomerShowing($brokerageSlug: String!, $id: ID) { customerShowingHistory(brokerageSlug: $brokerageSlug, id: $id) { id status showingType scheduledStart scheduledEnd listingTitle listingSlug requestedStart } }`, { brokerageSlug, id }, { cache: 'no-store' })
+  const result = await keystoneClient<{ customerShowingHistory: CustomerShowing[] }>(`query CustomerShowing($brokerageSlug: String!, $id: ID) { customerShowingHistory(brokerageSlug: $brokerageSlug, id: $id) { id status showingType scheduledStart scheduledEnd listingTitle listingSlug requestedStart timeZone } }`, { brokerageSlug, id }, { cache: 'no-store' })
   return result.success ? result.data.customerShowingHistory[0] || null : null
 }
