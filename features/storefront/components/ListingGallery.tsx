@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
 import { HomePhotoFallback } from './HomePhotoFallback'
+import { Photo } from '@/features/storefront/components/Photo'
 
 export type GalleryPhoto = { imagePath: string; altText: string; caption: string }
 
@@ -72,7 +73,7 @@ export function ListingGallery({ photos, title, plaque }: { photos: GalleryPhoto
       <div ref={strip} className="sf-gallery__strip" onScroll={() => setShowing(slideAt(strip.current))}>
         {photos.map((photo, offset) => (
           <button key={photo.imagePath + offset} type="button" className="sf-gallery__lead" data-rest={offset > 0 || undefined} onClick={() => setIndex(offset)} aria-label={`Open photo ${offset + 1} of ${photos.length}${photo.caption ? `: ${photo.caption}` : ''}`}>
-            <img src={photo.imagePath} alt={offset === 0 ? photo.altText || title : ''} fetchPriority={offset === 0 ? 'high' : 'low'} loading={offset === 0 ? 'eager' : 'lazy'} decoding="async" />
+            <Photo src={photo.imagePath} alt={offset === 0 ? photo.altText || title : ''} sizes="(min-width: 64rem) 62vw, 100vw" priority={offset === 0} />
           </button>
         ))}
       </div>
@@ -81,7 +82,7 @@ export function ListingGallery({ photos, title, plaque }: { photos: GalleryPhoto
         <div className="sf-gallery__side">
           {side.map((photo, offset) => (
             <button key={photo.imagePath} type="button" onClick={() => setIndex(offset + 1)} aria-label={`Open photo ${offset + 2} of ${photos.length}${photo.caption ? `: ${photo.caption}` : ''}`}>
-              <img src={photo.imagePath} alt="" loading="eager" decoding="async" />
+              <Photo src={photo.imagePath} sizes="(min-width: 64rem) 22vw, 50vw" lazy={false} />
             </button>
           ))}
         </div>
@@ -98,7 +99,7 @@ export function ListingGallery({ photos, title, plaque }: { photos: GalleryPhoto
           }}>
             {index !== null ? photos.map((photo, offset) => (
               <figure key={photo.imagePath + offset} className="sf-viewer__slide">
-                <img src={photo.imagePath} alt={photo.altText || title} loading={Math.abs(offset - index) <= 1 ? 'eager' : 'lazy'} decoding="async" />
+                <Photo src={photo.imagePath} alt={photo.altText || title} sizes="100vw" lazy={Math.abs(offset - index) > 1} />
               </figure>
             )) : null}
           </div>

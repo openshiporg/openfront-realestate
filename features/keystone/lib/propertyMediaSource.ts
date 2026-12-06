@@ -5,16 +5,27 @@ export function mediaSourceProblem({ imageId, url }: { imageId?: string | null; 
   return 'Upload a photo or enter a link.'
 }
 
-type MediaSource = { image?: { url?: string | null } | null; url?: string | null }
+type MediaSource = { image?: { id?: string | null; extension?: string | null } | null; url?: string | null }
 
-/** Only https addresses from the image storage are shown; anything else is ignored. */
+const PHOTO_ID = /^[A-Za-z0-9_-]{1,120}$/
+const PHOTO_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp', 'gif']
+
+/** `<id>.<extension>` of an uploaded photo, or null when the name is not one storage could have issued. */
+export function parseListingPhotoFile(file: string) {
+  const dot = file.lastIndexOf('.')
+  const id = dot > 0 ? file.slice(0, dot) : ''
+  const extension = dot > 0 ? file.slice(dot + 1) : ''
+  return PHOTO_ID.test(id) && PHOTO_EXTENSIONS.includes(extension) ? { id, extension } : null
+}
+
+/** The storefront's own permanent address for an uploaded photo (served by /api/media). */
 function storedImageUrl(item: MediaSource) {
-  const url = item.image?.url?.trim() || ''
-  return /^https:\/\//.test(url) ? url : ''
+  const file = `${item.image?.id || ''}.${item.image?.extension || ''}`
+  return parseListingPhotoFile(file) ? `/api/media/${file}` : ''
 }
 
 /**
- * The public address of a media item: the uploaded S3 image first, then the older `url` when it is
+ * The public address of a media item: the uploaded photo first, then the older `url` when it is
  * one of the storefront's own /images/real-estate/ paths (`legacyPath` decides that).
  */
 export function publicMediaImagePath(item: MediaSource, legacyPath: (url?: string | null) => string) {

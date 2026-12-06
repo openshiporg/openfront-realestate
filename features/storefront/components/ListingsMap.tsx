@@ -14,6 +14,7 @@ import { fitPadding, inClearArea, keepView } from '../lib/map-view'
 import { currentEntry, historyEntry, listingCard, readView, reducedMotion, requestSheetSnap, requestShowListing, SAVED_EVENT, SHEET_PEEK, sheetLayout, writeView, type SavedDetail } from '../lib/map-events'
 import { SaveHomeButton } from './SaveHomeButton'
 import { HomePhotoFallback } from './HomePhotoFallback'
+import { Photo } from '@/features/storefront/components/Photo'
 
 export type MapPin = {
   id: string
@@ -537,7 +538,7 @@ function PreviewCard({ pin, savedId, signedIn, floating = false, onClose }: { pi
     <aside className="sf-preview" data-floating={floating || undefined} aria-label={`${address}, ${pin.priceText || pin.label}`}>
       <Link href={href} className="sf-preview__link">
         <span className="sf-preview__photo">
-          {pin.imagePath ? <img src={pin.imagePath} alt="" decoding="async" /> : <HomePhotoFallback label={address} showLabel={false} />}
+          {pin.imagePath ? <Photo src={pin.imagePath} sizes="160px" lazy={false} /> : <HomePhotoFallback label={address} showLabel={false} />}
         </span>
         <span className="sf-preview__text">
           <strong className="sf-preview__price sf-num">{pin.priceText || pin.label}</strong>

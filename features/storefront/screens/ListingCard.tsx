@@ -4,6 +4,7 @@ import { formatPrice, initials, listingAddress, listingStatusPlate, listingTone,
 import { stateTimeZone } from '@/features/lib/date-time'
 import { SaveHomeButton } from '@/features/storefront/components/SaveHomeButton'
 import { HomePhotoFallback } from '@/features/storefront/components/HomePhotoFallback'
+import { Photo } from '@/features/storefront/components/Photo'
 
 /** Beds, baths and size as [value, unit] pairs; land shows its lot instead. */
 export function listingFacts(listing: StorefrontProperty): Array<[string, string]> {
@@ -45,7 +46,7 @@ export function ListingCard({ listing, priority = false, save, layout = 'module'
     <article className={`sf-card sf-card--${layout}`} data-saved={saved || undefined} data-listing-card={listing.id}>
       <div className="sf-card__media">
         {listing.imagePath
-          ? <img src={listing.imagePath} alt="" decoding="async" fetchPriority={priority ? 'high' : 'low'} loading="eager" />
+          ? <Photo src={listing.imagePath} sizes="(min-width: 64rem) 20rem, 100vw" priority={priority} />
           : <HomePhotoFallback label={listingAddress(listing)} />}
         {badge ? <span className="sf-badge" data-tone={badge.tone}>{badge.text}</span> : null}
       </div>
@@ -61,7 +62,7 @@ export function ListingCard({ listing, priority = false, save, layout = 'module'
         <div className="sf-card__foot">
           {agent ? (
             <span className="sf-card__agent">
-              {agent.imagePath ? <img src={agent.imagePath} alt="" decoding="async" loading="lazy" /> : <span className="sf-avatar" aria-hidden>{initials(agent.name)}</span>}
+              {agent.imagePath ? <Photo src={agent.imagePath} sizes="40px" /> : <span className="sf-avatar" aria-hidden>{initials(agent.name)}</span>}
               <span><span className="sf-card__agent-by">Listed by </span>{agent.name}</span>
             </span>
           ) : null}

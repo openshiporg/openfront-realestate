@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils'
 import { keystonePartialQuery } from '@/features/dashboard/lib/keystoneClient'
 import { getViewerPermissions } from '@/features/platform/lib/records'
 import { basePath } from '../../lib/config'
+import { LocalDateTime } from '@/features/platform/showings/components/LocalDateTime'
 
 interface ListCardProps {
   list: any
@@ -127,6 +128,74 @@ async function WorkQueue() {
   )
 }
 
+type WaitingShowing = { id: string; scheduledStart: string; showingType: string | null; lead: { name: string } | null; property: { addressLine1: string } | null; assignedAgent: { name: string } | null }
+type WaitingLead = { id: string; name: string; intent: string | null; createdAt: string; property: { addressLine1: string } | null }
+
+const WAITING_ROWS = 5
+const SHOWING_TIME: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
+const LEAD_TIME: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
+const LEAD_INTENT: Record<string, string> = { buy: 'Buying', rent: 'Renting', sell: 'Selling', invest: 'Investing' }
+const ROW = 'flex min-h-14 items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
+
+function WaitingList({ id, title, allHref, children }: { id: string; title: string; allHref: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="min-w-0 rounded-lg border bg-card">
+      <div className="flex min-h-11 items-center justify-between gap-3 border-b px-4">
+        <h2 id={id} className="text-sm font-semibold text-foreground">{title}</h2>
+        <Link href={`${basePath}${allHref}`} className="-mr-2 flex min-h-11 items-center rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">View all</Link>
+      </div>
+      <ul className="divide-y">{children}</ul>
+    </section>
+  )
+}
+
+/** The people waiting for an answer: showing requests to confirm, then leads nobody has contacted. Each row opens the record. */
+async function WaitingOnYou() {
+  const can = await getViewerPermissions().catch(() => null)
+  if (!can || (!can.canManageShowings && !can.canManageLeads)) return null
+  const response = await keystonePartialQuery<{ showings: WaitingShowing[]; leads: WaitingLead[] }>(`query DashboardWaiting {
+    ${can.canManageShowings ? `showings(where: { status: { equals: requested } }, orderBy: { scheduledStart: asc }, take: ${WAITING_ROWS}) { id scheduledStart showingType lead { name } property { addressLine1 } assignedAgent { name } }` : ''}
+    ${can.canManageLeads ? `leads(where: { status: { equals: new } }, orderBy: { createdAt: desc }, take: ${WAITING_ROWS}) { id name intent createdAt property { addressLine1 } }` : ''}
+  }`)
+  const showings = response.success ? response.data.showings || [] : []
+  const leads = response.success ? response.data.leads || [] : []
+  if (!showings.length && !leads.length) return null
+  return (
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      {showings.length ? (
+        <WaitingList id="waiting-showings" title="Showings to confirm" allHref="/platform/showings">
+          {showings.map(showing => (
+            <li key={showing.id}>
+              <Link href={`${basePath}/platform/showings/${showing.id}`} className={ROW}>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-foreground">{showing.lead?.name || 'Customer'}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{[showing.property?.addressLine1, showing.showingType === 'virtual' ? 'Virtual' : null, showing.assignedAgent?.name].filter(Boolean).join(' · ')}</span>
+                </span>
+                <LocalDateTime value={showing.scheduledStart} options={SHOWING_TIME} className="shrink-0 text-right text-xs tabular-nums text-foreground" />
+              </Link>
+            </li>
+          ))}
+        </WaitingList>
+      ) : null}
+      {leads.length ? (
+        <WaitingList id="waiting-leads" title="New leads" allHref="/platform/leads?status=new">
+          {leads.map(lead => (
+            <li key={lead.id}>
+              <Link href={`${basePath}/platform/leads/${lead.id}`} className={ROW}>
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-medium text-foreground">{lead.name}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{[LEAD_INTENT[lead.intent || ''], lead.property?.addressLine1].filter(Boolean).join(' · ') || 'General inquiry'}</span>
+                </span>
+                <LocalDateTime value={lead.createdAt} options={LEAD_TIME} className="shrink-0 text-right text-xs tabular-nums text-muted-foreground" />
+              </Link>
+            </li>
+          ))}
+        </WaitingList>
+      ) : null}
+    </div>
+  )
+}
+
 export async function HomePage() {
   // Fetch admin meta server-side
   const adminMetaResponse = await getAdminMetaAction()
@@ -182,6 +251,7 @@ export async function HomePage() {
     <PageContainer title="Dashboard" header={header} breadcrumbs={breadcrumbs}>
       <div className="w-full max-w-4xl p-4 md:p-6 flex flex-col gap-8">
         <WorkQueue />
+        <WaitingOnYou />
         {/* Raw record lists are for look-ups, not daily work, so they stay folded away. */}
 {showRecords ?         <details className="group mb-4">
           <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">

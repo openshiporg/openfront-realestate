@@ -12,6 +12,7 @@ import { getSavedPropertyIds } from '@/features/storefront/lib/data/saved'
 import { getBrokerageSettings } from '@/features/storefront/lib/data/settings'
 import { emailHref, formatPrice, formatPriceShort, initials, phoneHref, resultCountLabel, resultsHeading } from '@/features/storefront/lib/format'
 import { ListingCard } from './ListingCard'
+import { Photo } from '@/features/storefront/components/Photo'
 
 const RASTER = /\.(?:jpe?g|png|webp)$/i
 const HOME_ROWS = 8
@@ -106,7 +107,7 @@ export default async function HomePage({ searchParams }: { searchParams?: Promis
                   const contact = emailHref(agent.email) || phoneHref(agent.phone)
                   return (
                     <li key={agent.email || agent.name} className="sf-agent">
-                      {agent.imagePath ? <img src={agent.imagePath} alt="" decoding="async" loading="lazy" /> : <span className="sf-agent__initials" aria-hidden>{initials(agent.name)}</span>}
+                      {agent.imagePath ? <Photo src={agent.imagePath} sizes="64px" /> : <span className="sf-agent__initials" aria-hidden>{initials(agent.name)}</span>}
                       <div className="sf-agent__who">
                         <h3>{agent.name}</h3>
                         <p>{agent.brokerageTitle || 'Agent'}</p>
@@ -129,7 +130,7 @@ export default async function HomePage({ searchParams }: { searchParams?: Promis
                   return (
                     <li key={neighborhood.id}>
                       <Link href={`/listings?q=${encodeURIComponent(neighborhood.name)}`} className="sf-area">
-                        {neighborhood.imagePath ? <img src={neighborhood.imagePath} alt="" decoding="async" loading="lazy" /> : <span className="sf-area__blank" aria-hidden />}
+                        {neighborhood.imagePath ? <Photo src={neighborhood.imagePath} sizes="(min-width: 64rem) 20rem, (min-width: 40rem) 50vw, 100vw" /> : <span className="sf-area__blank" aria-hidden />}
                         <span className="sf-area__text">
                           <strong>{neighborhood.name}</strong>
                           <span className="sf-num">{neighborhood.listings.length} {neighborhood.listings.length === 1 ? 'home' : 'homes'}{prices[0] ? ` · from ${formatPrice(prices[0])}` : ''}</span>

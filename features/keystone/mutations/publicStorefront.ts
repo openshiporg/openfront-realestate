@@ -209,7 +209,7 @@ async function findPublicMedia(context: Context, propertyId: string) {
     where: { property: { id: { equals: propertyId } } },
     orderBy: [{ isHero: 'desc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
     take: PUBLIC_LISTING_MEDIA_LIMIT,
-    query: 'title mediaType url image { url } altText caption sortOrder isHero',
+    query: 'title mediaType url image { id extension } altText caption sortOrder isHero',
   })
 }
 

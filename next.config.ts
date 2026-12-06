@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
     ignoreBuildErrors: true,
   },
   images: {
+    // Uploaded photos never change under their name, so resized copies are kept for a month.
+    minimumCacheTTL: 2678400,
     remotePatterns: [
       {
         protocol: 'https',

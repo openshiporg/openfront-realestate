@@ -1,5 +1,6 @@
 import type { Context } from '.keystone/types'
 import { sumMoney } from '../../lib/money'
+import { publicMediaImagePath } from '../lib/propertyMediaSource'
 
 import { activeBrokerageIds } from '../access'
 import { leadWorkspace } from './leadJourney'
@@ -62,12 +63,12 @@ async function withCoverThumbnails(sudo: any, rows: any[]) {
   const covers = await sudo.query.PropertyMedia.findMany({
     where: { property: { id: { in: rows.map(row => row.id) } }, isHero: { equals: true }, mediaType: { equals: 'photo' } },
     orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
-    query: 'property { id } image { url }',
+    query: 'property { id } image { id extension }',
   })
   const byProperty = new Map<string, string>()
   for (const cover of covers) {
-    const url = cover.image?.url || ''
-    if (cover.property?.id && /^https:\/\//.test(url) && !byProperty.has(cover.property.id)) byProperty.set(cover.property.id, url)
+    const url = publicMediaImagePath(cover, () => '')
+    if (cover.property?.id && url && !byProperty.has(cover.property.id)) byProperty.set(cover.property.id, url)
   }
   return rows.map(row => ({ ...row, primaryImageUrl: byProperty.get(row.id) || row.primaryImageUrl }))
 }

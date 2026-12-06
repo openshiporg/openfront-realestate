@@ -25,6 +25,8 @@ import { emailHref, formatLocation, formatPrice, formatPricePerSqFt, formatPrice
 import { formatMoney } from '@/features/lib/money'
 import { stateTimeZone, timeZoneLabel } from '@/features/lib/date-time'
 import { ListingActionPanel } from './ListingActionPanel'
+import { storefrontOrigin } from '@/features/storefront/lib/metadata'
+import { Photo } from '@/features/storefront/components/Photo'
 
 type ListingDetailProps = { params: Promise<{ slug: string }> }
 
@@ -44,6 +46,30 @@ export async function generateListingMetadata({ params }: ListingDetailProps): P
     alternates: { canonical: `/listings/${listing.slug}` },
     openGraph: { type: 'website', title: listing.title, description, url: `/listings/${listing.slug}`, ...(images ? { images } : {}) },
     twitter: { card: images ? 'summary_large_image' : 'summary', title: listing.title, description, ...(images ? { images } : {}) },
+  }
+}
+
+/** Search engines read this to show the price, address and photo with the result. */
+function listingJsonLd(listing: StorefrontProperty, photos: string[], seller: string, origin: URL | null) {
+  const price = Number(listing.price)
+  const absolute = (path: string) => origin ? new URL(path, origin).toString() : path
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'RealEstateListing',
+    name: listing.title,
+    url: absolute(`/listings/${listing.slug}`),
+    ...(listing.shortDescription || listing.description ? { description: listing.shortDescription || listing.description } : {}),
+    ...(photos.length ? { image: photos.map(absolute) } : {}),
+    ...(price > 0 ? { offers: { '@type': 'Offer', price, priceCurrency: 'USD', availability: 'https://schema.org/InStock', seller: { '@type': 'RealEstateAgent', name: seller } } } : {}),
+    mainEntity: {
+      '@type': listing.listingType === 'rent' ? 'Accommodation' : 'SingleFamilyResidence',
+      address: { '@type': 'PostalAddress', streetAddress: [listing.addressLine1, listing.addressLine2].filter(Boolean).join(' '), addressLocality: listing.city, addressRegion: listing.state, ...(listing.postalCode ? { postalCode: listing.postalCode } : {}), addressCountry: 'US' },
+      ...(listing.latitude != null && listing.longitude != null ? { geo: { '@type': 'GeoCoordinates', latitude: listing.latitude, longitude: listing.longitude } } : {}),
+      ...(listing.bedrooms ? { numberOfBedrooms: listing.bedrooms } : {}),
+      ...(Number(listing.bathrooms) > 0 ? { numberOfBathroomsTotal: Number(listing.bathrooms) } : {}),
+      ...(listing.squareFeet ? { floorSize: { '@type': 'QuantitativeValue', value: listing.squareFeet, unitCode: 'FTK' } } : {}),
+      ...(listing.yearBuilt ? { yearBuilt: listing.yearBuilt } : {}),
+    },
   }
 }
 
@@ -72,7 +98,7 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
   const settingsState = await getBrokerageSettings()
   if (settingsState.status !== 'ready') return null
   const settings = settingsState.settings
-  const [result, customer, nearby] = await Promise.all([getStorefrontListingBySlug(slug), getCustomer(), getStorefrontListings()])
+  const [result, customer, nearby, origin] = await Promise.all([getStorefrontListingBySlug(slug), getCustomer(), getStorefrontListings(), storefrontOrigin()])
   const savedIds = customer ? await getSavedPropertyIds() : {}
   if (!result.listing && !result.error) notFound()
   const listing = result.listing
@@ -155,6 +181,7 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
 
   return (
     <>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(listingJsonLd(listing, photos.map(photo => photo.imagePath), settings.businessName, origin)).replace(/</g, '\\u003c') }} />
       <StorefrontNav settings={settings} />
       <main className="sf-detail-page">
         <SearchSplit pins={pins} activeId={listing.id} variant="detail" signedIn={Boolean(customer)} overlay={<CompactSearch marketCity={settings.city} type={listing.listingType === 'rent' ? 'rent' : 'sale'} />}>
@@ -193,7 +220,7 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
             <aside className="sf-detail-head__agent" aria-label="Listing agent">
               <div className="sf-agent-card">
                 {agent
-                  ? agent.imagePath ? <img src={agent.imagePath} alt="" loading="eager" /> : <span className="sf-agent__initials" aria-hidden>{initials(agent.name)}</span>
+                  ? agent.imagePath ? <Photo src={agent.imagePath} sizes="96px" lazy={false} /> : <span className="sf-agent__initials" aria-hidden>{initials(agent.name)}</span>
                   : storeOwnMark(settings.logoIcon)
                     ? <span className="sf-agent-card__mark" aria-hidden><BrokerageMark className="" logoIcon={settings.logoIcon} logoColor={settings.logoColor} /></span>
                     : <span className="sf-agent__initials" aria-hidden>{initials(settings.businessName)}</span>}
