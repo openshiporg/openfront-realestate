@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient'
 import { getStorefrontBrokerageSlug } from '@/features/storefront/lib/brokerage'
 import {
@@ -166,7 +167,16 @@ function buildFilters(raw: ListingSearchParams) {
 
 const UNAVAILABLE = 'Homes could not be loaded right now.'
 
-export async function getStorefrontListings(params: ListingSearchParams = {}) {
+/**
+ * One read per page view: the page and its link-preview details ask for the same search, so the
+ * second ask reuses the first answer. Nothing is kept between page views.
+ */
+const listingsOnce = cache((key: string) => loadStorefrontListings(JSON.parse(key) as ListingSearchParams))
+export function getStorefrontListings(params: ListingSearchParams = {}) {
+  return listingsOnce(JSON.stringify(Object.entries(params).filter(([, value]) => value !== undefined).sort(([a], [b]) => a.localeCompare(b)).reduce((all, [key, value]) => ({ ...all, [key]: value }), {})))
+}
+
+async function loadStorefrontListings(params: ListingSearchParams = {}) {
   const skip = parseListingSkip(params.skip)
   const brokerageSlug = await getStorefrontBrokerageSlug()
   if (!brokerageSlug) return { listings: [], count: 0, hasMore: false, skip, overflow: false, error: UNAVAILABLE }
@@ -207,7 +217,10 @@ export function getStorefrontListingPageHref(params: ListingSearchParams, skip: 
   return listingPageHref(params, skip)
 }
 
-export async function getStorefrontListingBySlug(slug: string) {
+/** One read per page view, shared by the page and its link-preview details. */
+export const getStorefrontListingBySlug = cache(loadStorefrontListingBySlug)
+
+async function loadStorefrontListingBySlug(slug: string) {
   const brokerageSlug = await getStorefrontBrokerageSlug()
   if (!brokerageSlug) return { listing: null, error: UNAVAILABLE }
   const response = await keystoneClient<ListingResponse>(`

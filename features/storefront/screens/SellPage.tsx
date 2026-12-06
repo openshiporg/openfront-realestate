@@ -4,7 +4,8 @@ import { getCustomer } from '../lib/data/account'
 import { getBrokerageSettings } from '../lib/data/settings'
 import { SellerInquiryForm } from './SellerInquiryForm'
 
-export const metadata: Metadata = { title: 'List your home', description: 'Ask an agent for a price opinion and a plan to list your home.' }
+const TITLE = 'List your home', DESCRIPTION = 'Ask an agent for a price opinion and a plan to list your home.'
+export const metadata: Metadata = { title: TITLE, description: DESCRIPTION, alternates: { canonical: '/sell' }, openGraph: { type: 'website', url: '/sell', title: TITLE, description: DESCRIPTION }, twitter: { card: 'summary', title: TITLE, description: DESCRIPTION } }
 
 export default async function SellPage() {
   const [customer, state] = await Promise.all([getCustomer(), getBrokerageSettings()])

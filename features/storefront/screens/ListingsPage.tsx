@@ -45,7 +45,21 @@ export async function generateListingsMetadata({ searchParams }: Props): Promise
   const params = normalizeListingParams((await searchParams) || {})
   const state = await getBrokerageSettings()
   const heading = resultsHeading(params.type, state.status === 'ready' ? state.settings.city : '')
-  return { title: heading, alternates: { canonical: '/listings' } }
+  // For sale and for rent are different pages to a search engine; every other filter is a view of one of them.
+  const canonical = params.type ? `/listings?type=${params.type}` : '/listings'
+  if (state.status !== 'ready') return { title: heading, alternates: { canonical } }
+  const result = await getStorefrontListings(params)
+  const photo = result.listings.map(listing => listing.imagePath).find(path => path && /\.(?:jpe?g|png|webp)$/i.test(path))
+  const images = photo ? [{ url: photo, alt: heading }] : undefined
+  const count = resultCountLabel(result)
+  const description = [count && result.count ? `${count} with ${state.settings.businessName}` : '', state.settings.description || state.settings.tagline].filter(Boolean).join('. ')
+  return {
+    title: heading,
+    description,
+    alternates: { canonical },
+    openGraph: { type: 'website', url: canonical, title: heading, description, siteName: state.settings.businessName, ...(images ? { images } : {}) },
+    twitter: { card: images ? 'summary_large_image' : 'summary', title: heading, description, ...(images ? { images } : {}) },
+  }
 }
 
 export default async function ListingsPage({ searchParams }: Props) {
