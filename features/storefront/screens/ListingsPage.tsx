@@ -74,12 +74,15 @@ export default async function ListingsPage({ searchParams }: Props) {
   const countLabel = resultCountLabel(result)
   const filters = activeFilters(params)
   const range = count ? (skip > 0 || hasMore ? `${skip + 1}–${skip + count}` : '') : ''
+  // A search with no matches still shows the homes that are listed, on the map and under the note, so it is never a dead end.
+  const others = !error && !listings.length && filtered && skip === 0 ? (await getStorefrontListings()).listings : []
+  const shown = listings.length ? listings : others
 
   return (
     <>
       <StorefrontNav settings={settings} search={<ListingSearchForm key={JSON.stringify(params)} params={params} marketCity={settings.city} action="/listings" countLabel={countLabel} />} />
       <main className="sf-results">
-        <SearchSplit pins={listingPins(listings, listing => formatPriceShort(listing), { fullPrice: formatPrice, savedIds: save.savedIds })} area={parseMapArea(params.bounds)} searchable signedIn={save.signedIn} sheetLabel={countLabel || resultsHeading(params.type, settings.city)} footer={<StorefrontFooter settings={settings} />}>
+        <SearchSplit pins={listingPins(shown, listing => formatPriceShort(listing), { fullPrice: formatPrice, savedIds: save.savedIds })} area={parseMapArea(params.bounds)} searchable signedIn={save.signedIn} sheetLabel={countLabel || resultsHeading(params.type, settings.city)} footer={<StorefrontFooter settings={settings} />}>
         <header className="sf-results-head sf-results-head--bar">
           <div>
             <h1>{resultsHeading(params.type, settings.city)}</h1>
@@ -118,6 +121,15 @@ export default async function ListingsPage({ searchParams }: Props) {
             {filtered ? <Link href="/listings" className="sf-btn sf-btn--primary">Clear search</Link> : null}
           </div>
         )}
+
+        {others.length ? (
+          <section className="sf-others" aria-labelledby="other-homes">
+            <h2 id="other-homes">All homes</h2>
+            <div className="sf-rows">
+              {others.map(listing => <ListingCard key={listing.id} listing={listing} save={save} layout="row" />)}
+            </div>
+          </section>
+        ) : null}
 
         {skip > 0 || hasMore ? (
           <nav className="sf-pagination" aria-label="Result pages">

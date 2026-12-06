@@ -956,6 +956,8 @@
   .sf-agent-card__links a[aria-label^="Email"] { min-width: 2.75rem; justify-content: center; }
   .sf-sheet__handle { height: 2.75rem; }
 
+  .sf-others { display: grid; gap: 0.875rem; margin-top: 1.75rem; }
+  .sf-others > h2 { font-family: var(--sf-serif); font-weight: 500; font-size: 1.375rem; line-height: 1.2; }
   .sf-sent { display: grid; justify-items: start; gap: 0.5rem; padding: 0.25rem 0 0.5rem; }
   .sf-sent > svg { width: 2rem; height: 2rem; color: var(--sf-green); }
   .sf-sent h2 { font-family: var(--sf-serif); font-weight: 500; font-size: 1.625rem; line-height: 1.15; }
