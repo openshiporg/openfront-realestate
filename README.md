@@ -16,6 +16,8 @@ Openfront Real Estate is a self-hostable property-listing and brokerage-operatio
 |---|---|
 | **Storefront** | [real-estate.openship.org](https://real-estate.openship.org) |
 | **Dashboard** | [real-estate.openship.org/dashboard](https://real-estate.openship.org/dashboard) |
+| **User** | `real-estate@openship.org` |
+| **Password** | `gkoc_DG_WBaNh_WpEiz2R_Us` |
 
 [Learn more →](https://openship.org/products/openfront-real-estate)
 
