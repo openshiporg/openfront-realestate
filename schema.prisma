@@ -580,6 +580,8 @@ model DealDocument {
   documentType          DealDocumentDocumentTypeType? @default(other)
   status                DealDocumentStatusType?       @default(draft)
   fileUrl               String                        @default("")
+  signedFile_filesize   Int?
+  signedFile_filename   String?
   requiresSignature     Boolean                       @default(false)
   sentAt                DateTime?
   signedAt              DateTime?

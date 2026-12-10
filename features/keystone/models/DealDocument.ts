@@ -1,5 +1,5 @@
 import { list } from "@keystone-6/core";
-import { checkbox, relationship, select, text, timestamp } from "@keystone-6/core/fields";
+import { checkbox, file, relationship, select, text, timestamp } from "@keystone-6/core/fields";
 
 import { canCreateInActiveBrokerage, canMoveToActiveBrokerage, permissions, rules } from "../access";
 import { createTenantOwnedHooks } from '../lib/tenantOwnedHooks';
@@ -46,6 +46,8 @@ export const DealDocument = list({
       access: { create: () => false, update: () => false },
     }),
     fileUrl: text({ validation: { isRequired: true } }),
+    // The signed PDF attached to an offer or closing statement; its SHA-256 is computed by the server.
+    signedFile: file({ storage: 'agreement_files' }),
     requiresSignature: checkbox({ defaultValue: false }),
     sentAt: timestamp(),
     signedAt: timestamp(),

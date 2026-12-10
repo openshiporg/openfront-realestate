@@ -21,7 +21,7 @@ function effectiveRange(fromValue: unknown, throughValue: unknown) {
   return { effectiveFrom, effectiveThrough }
 }
 /** Hands stored bytes back to Keystone's file field as a fresh upload stream. */
-function pdfUpload(bytes: Buffer, filename: string) {
+export function pdfUpload(bytes: Buffer, filename: string) {
   const safe = filename.replace(/[^A-Za-z0-9._-]+/g, '-').slice(-120) || 'agreement.pdf'
   // The Upload scalar checks `instanceof Upload` from this same module.
   const upload = new Upload()

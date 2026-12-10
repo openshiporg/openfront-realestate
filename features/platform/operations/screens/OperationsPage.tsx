@@ -12,6 +12,7 @@ import { ViewerTime } from '@/features/dashboard/components/ViewerTime'
 import { getPlatformOperations, type OperationsWorkspace } from '../actions/operations'
 import { buildOperationsOptions, type OperationsOptions } from '../lib/options'
 import { DataTable, EmptyState, ErrorBanner, PlatformPage, StatusCell, Td, rowSingleActionLineClass, trackItemClass, type Tone } from '../../components/PlatformUI'
+import { ClosingPaperwork, OfferPaperwork } from '../components/SignedPaperwork'
 import { AlertDrawer, CommissionAction, CounterOfferDrawer, DealFileDrawer, DisclosureAction, DocumentAction, ImportDrawer, InspectionAction, MilestoneAction, NewOfferDrawer, OfferAction, OpenHouseAction, TaskAction } from '../components/TaskForms'
 import { CommissionLedgerForms, DocumentEvidenceForm, ListingEngagementForm, ListingPublicationForm, PractitionerLicenseForm, RepresentationForm, RetentionForms, SyndicationAuthorityAction } from '../components/ControlledEvidenceForms'
 import { SectionSelect } from '../components/SectionSelect'
@@ -234,6 +235,7 @@ function OffersSection({ workspace }: { workspace: OperationsWorkspace }) {
           const actions = <>
                 {offer.status === 'draft' ? <OfferAction offerId={offer.id} status="submitted" label="Submit" /> : null}
                 {live ? <>
+                  <OfferPaperwork offerId={offer.id} events={workspace.documentEvidenceEvents} />
                   <OfferAction offerId={offer.id} status="accepted" label="Accept" />
                   <CounterOfferDrawer offerId={offer.id} offerLabel={offer.offerNumber} />
                   <OfferAction offerId={offer.id} status="rejected" label="Reject" emphasis="quiet" />
@@ -295,6 +297,7 @@ function ClosingsSection({ workspace, now }: { workspace: OperationsWorkspace; n
                 </Td>
                 <Td className={toSign ? 'text-right font-medium tabular-nums text-amber-700 dark:text-amber-400' : 'text-right tabular-nums text-muted-foreground'}>{toSign}</Td>
                 <Actions>
+                  {!closed ? <ClosingPaperwork dealId={deal.id} documents={deal.documents || []} events={workspace.documentEvidenceEvents} /> : null}
                   <DealFileDrawer dealId={deal.id} dealTitle={deal.title} milestones={milestones} documents={deal.documents || []} />
                 </Actions>
               </Row>

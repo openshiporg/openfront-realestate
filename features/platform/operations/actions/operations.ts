@@ -33,7 +33,7 @@ const OPERATIONS_QUERY = `
       listingPublicationAuthorities { id authorityNumber destination status effectiveFrom effectiveThrough authorityBasis property { id title } engagementId }
       practitionerLicenses { id licenseNumber licenseType jurisdictionCode status effectiveFrom effectiveThrough verifiedAt verificationSource practitioner { id name } }
       representationAuthorities { id authorityNumber side relationshipType jurisdictionCode status effectiveFrom effectiveThrough disclosureVersion compensationSummary signedAgreementUrl lead { id name } property { id title } deal { id title } practitioner { id name } }
-      documentEvidenceEvents { id eventKey eventType documentSha256 templateSha256 channel provider providerReference occurredAt acknowledgedAt document { id title } offer { id offerNumber } }
+      documentEvidenceEvents { id eventKey eventType documentSha256 templateSha256 channel provider providerReference occurredAt acknowledgedAt document { id title } offer { id offerNumber } deal { id } }
       commissionLedgerEntries { id entryKey batchKey entryType allocationType amountCents currencyCode payeeLabel externalReference occurredAt commissionId preparedBy { id name } approvedBy { id name } }
       retentionPolicies { id policyKey retentionClass jurisdictionCode triggerType retentionDays disposition effectiveFrom effectiveThrough }
       transactionFileEvents { id eventKey eventType triggerAt disposeAfter holdKey manifestKey manifestSha256 documentSha256 externalDeletionReference reason occurredAt deal { id title } document { id title } }
@@ -134,6 +134,16 @@ export async function recordRepresentation(_state: State, form: FormData) {
     effectiveFrom: value(form, 'effectiveFrom'), effectiveThrough: value(form, 'effectiveThrough'), scopeSummary: value(form, 'scopeSummary'), compensationSummary: value(form, 'compensationSummary'),
     ...(file ? { signedAgreement: file } : {}), disclosureVersion: value(form, 'disclosureVersion') || null, reason: value(form, 'reason') || null,
   })
+}
+export async function attachSignedDocument(_state: State, form: FormData) {
+  const upload = form.get('signedDocument')
+  const file = upload instanceof File && upload.size > 0 ? upload : null
+  if (!file) return { ok: false, message: 'Choose the signed PDF to attach.' }
+  if (file.size > 10_000_000) return { ok: false, message: 'The signed document must be under 10 MB.' }
+  return submit('mutation AttachSigned($data: AttachSignedDocumentInput!) { attachSignedDocumentCommand(data: $data) { ok message itemId replayed } }', 'attachSignedDocumentCommand', { offerId: value(form, 'offerId') || null, dealId: value(form, 'dealId') || null, signedDocument: file })
+}
+export async function confirmDocumentStep(_state: State, form: FormData) {
+  return submit('mutation ConfirmStep($data: ConfirmDocumentStepInput!) { confirmDocumentStepCommand(data: $data) { ok message itemId replayed } }', 'confirmDocumentStepCommand', { documentId: value(form, 'documentId'), step: value(form, 'step'), recipientName: value(form, 'recipientName') || null, recipientAddress: value(form, 'recipientAddress') || null, channel: value(form, 'channel') || null })
 }
 export async function appendDocumentEvidence(_state: State, form: FormData) {
   return submit('mutation Evidence($data: AppendDocumentEvidenceEventInput!) { appendDocumentEvidenceEventCommand(data: $data) { ok message itemId replayed } }', 'appendDocumentEvidenceEventCommand', { documentId: value(form, 'documentId'), offerId: value(form, 'offerId') || null, eventType: value(form, 'eventType'), documentSha256: value(form, 'documentSha256'), templateSha256: value(form, 'templateSha256'), certificateSha256: value(form, 'certificateSha256') || null, recipients: parseJsonField(form, 'recipients', []), channel: value(form, 'channel'), provider: value(form, 'provider'), providerReference: value(form, 'providerReference'), occurredAt: value(form, 'occurredAt'), providerReportedAt: value(form, 'providerReportedAt') || null, acknowledgedAt: value(form, 'acknowledgedAt') || null, acknowledgementReference: value(form, 'acknowledgementReference') || null, reason: value(form, 'reason') })

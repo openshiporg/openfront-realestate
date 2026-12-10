@@ -47,6 +47,7 @@ import { registerRealEstateCustomer, customerShowingHistory, cancelCustomerShowi
 import { createChecklistItemCommand, createCounterOfferCommand, createOfferCommand, queueSavedSearchAlertCommand, queueSourceImportCommand, transitionAgentTaskCommand, transitionDocumentCommand, transitionInspectionCommand, transitionListingSyndicationCommand, updateSavedSearchAlertCommand } from './platformCommands'
 import { recordListingEngagementAuthorityCommand, recordListingPublicationAuthorityCommand, recordPractitionerLicenseAuthorityCommand, recordRepresentationAuthorityCommand } from './authorityCommands'
 import { appendDocumentEvidenceEventCommand } from './documentEvidenceCommands'
+import { attachSignedDocumentCommand, confirmDocumentStepCommand } from './signedDocumentCommands'
 import { approveCommissionAllocationCommand, proposeCommissionAllocationCommand, recordCommissionReceiptCommand, reconcileCommissionLedgerCommand, reverseCommissionLedgerEntryCommand } from './commissionLedgerCommands'
 import { beginPaymentCheckout, customerPaymentHistory, paymentByToken, reconcilePaymentByToken, reconcilePaymentCommand, refundPaymentCommand, requestPaymentCommand, startApplicationFeeCheckout } from './payments'
 import { assignTransactionFileRetentionCommand, createTransactionExportManifestCommand, recordRetentionPolicyCommand, recordTransactionLegalHoldCommand } from './retentionCommands'
@@ -131,7 +132,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
       type PlatformListingPublicationAuthority { id: ID! authorityNumber: String! destination: String! status: String! effectiveFrom: String! effectiveThrough: String! authorityBasis: String! property: PlatformPropertyRef engagementId: ID }
       type PlatformPractitionerLicenseAuthority { id: ID! licenseNumber: String! licenseType: String! jurisdictionCode: String! status: String! effectiveFrom: String! effectiveThrough: String! verifiedAt: String! verificationSource: String! practitioner: PlatformPerson }
       type PlatformRepresentationAuthority { id: ID! authorityNumber: String! side: String! relationshipType: String! jurisdictionCode: String! status: String! effectiveFrom: String! effectiveThrough: String! disclosureVersion: String! compensationSummary: String signedAgreementUrl: String lead: PlatformLeadRef property: PlatformPropertyRef deal: PlatformDealRef practitioner: PlatformPerson }
-      type PlatformDocumentEvidenceEvent { id: ID! eventKey: String! eventType: String! documentSha256: String! templateSha256: String! channel: String! provider: String! providerReference: String! occurredAt: String! acknowledgedAt: String document: PlatformDocumentRef offer: PlatformOfferRef }
+      type PlatformDocumentEvidenceEvent { id: ID! eventKey: String! eventType: String! documentSha256: String! templateSha256: String! channel: String! provider: String! providerReference: String! occurredAt: String! acknowledgedAt: String document: PlatformDocumentRef offer: PlatformOfferRef deal: PlatformDealRef }
       type PlatformDocumentRef { id: ID! title: String! }
       type PlatformCommissionLedgerEntry { id: ID! entryKey: String! batchKey: String! entryType: String! allocationType: String amountCents: String! currencyCode: String! payeeLabel: String externalReference: String occurredAt: String! commissionId: ID! preparedBy: PlatformPerson approvedBy: PlatformPerson }
       type PlatformRetentionPolicy { id: ID! policyKey: String! retentionClass: String! jurisdictionCode: String! triggerType: String! retentionDays: Int! disposition: String! effectiveFrom: String! effectiveThrough: String }
@@ -426,6 +427,8 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
       input RecordListingPublicationAuthorityInput { propertyId: ID! engagementId: ID! destination: String! status: String! effectiveFrom: DateTime! effectiveThrough: DateTime! authorityBasis: String! localRuleReference: String dataUseGrantReference: String reason: String! idempotencyKey: String! }
       input RecordRepresentationAuthorityInput { leadId: ID! propertyId: ID dealId: ID practitionerId: ID! side: String! relationshipType: String jurisdictionCode: String status: String effectiveFrom: DateTime! effectiveThrough: DateTime! scopeSummary: String! compensationSummary: String signedAgreement: Upload documentSha256: String disclosureVersion: String consentRecordedAt: DateTime reason: String idempotencyKey: String! }
 
+      input AttachSignedDocumentInput { offerId: ID dealId: ID signedDocument: Upload! idempotencyKey: String! }
+      input ConfirmDocumentStepInput { documentId: ID! step: String! recipientName: String recipientAddress: String channel: String idempotencyKey: String! }
       input AppendDocumentEvidenceEventInput { documentId: ID! offerId: ID eventType: String! documentSha256: String! templateSha256: String! certificateSha256: String recipients: JSON! channel: String! provider: String! providerReference: String! occurredAt: DateTime! providerReportedAt: DateTime acknowledgedAt: DateTime acknowledgementReference: String reason: String! idempotencyKey: String! }
 
       input CommissionAllocationLineInput { allocationType: String! amountCents: String! payeeUserId: ID payeeLabel: String }
@@ -623,6 +626,8 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         recordListingPublicationAuthorityCommand(data: RecordListingPublicationAuthorityInput!): OperatorCommandResult!
         recordRepresentationAuthorityCommand(data: RecordRepresentationAuthorityInput!): OperatorCommandResult!
         appendDocumentEvidenceEventCommand(data: AppendDocumentEvidenceEventInput!): OperatorCommandResult!
+        attachSignedDocumentCommand(data: AttachSignedDocumentInput!): OperatorCommandResult!
+        confirmDocumentStepCommand(data: ConfirmDocumentStepInput!): OperatorCommandResult!
         proposeCommissionAllocationCommand(data: ProposeCommissionAllocationInput!): OperatorCommandResult!
         approveCommissionAllocationCommand(data: ApproveCommissionAllocationInput!): OperatorCommandResult!
         recordCommissionReceiptCommand(data: RecordCommissionReceiptInput!): OperatorCommandResult!
@@ -721,6 +726,8 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
         recordListingPublicationAuthorityCommand,
         recordRepresentationAuthorityCommand,
         appendDocumentEvidenceEventCommand,
+        attachSignedDocumentCommand,
+        confirmDocumentStepCommand,
         proposeCommissionAllocationCommand,
         approveCommissionAllocationCommand,
         recordCommissionReceiptCommand,

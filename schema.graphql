@@ -3159,6 +3159,7 @@ type DealDocument {
   documentType: DealDocumentDocumentTypeType
   status: DealDocumentStatusType
   fileUrl: String
+  signedFile: FileFieldOutput
   requiresSignature: Boolean
   sentAt: DateTime
   signedAt: DateTime
@@ -3279,6 +3280,7 @@ input DealDocumentCreateInput {
   documentType: DealDocumentDocumentTypeType
   status: DealDocumentStatusType
   fileUrl: String
+  signedFile: FileFieldInput
   requiresSignature: Boolean
   sentAt: DateTime
   signedAt: DateTime
@@ -7222,6 +7224,8 @@ type Mutation {
   recordListingEngagementAuthorityCommand(data: RecordListingEngagementAuthorityInput!): OperatorCommandResult!
   recordListingPublicationAuthorityCommand(data: RecordListingPublicationAuthorityInput!): OperatorCommandResult!
   recordRepresentationAuthorityCommand(data: RecordRepresentationAuthorityInput!): OperatorCommandResult!
+  attachSignedDocumentCommand(data: AttachSignedDocumentInput!): OperatorCommandResult!
+  confirmDocumentStepCommand(data: ConfirmDocumentStepInput!): OperatorCommandResult!
   appendDocumentEvidenceEventCommand(data: AppendDocumentEvidenceEventInput!): OperatorCommandResult!
   proposeCommissionAllocationCommand(data: ProposeCommissionAllocationInput!): OperatorCommandResult!
   approveCommissionAllocationCommand(data: ApproveCommissionAllocationInput!): OperatorCommandResult!
@@ -8277,6 +8281,7 @@ type PlatformDocumentEvidenceEvent {
   acknowledgedAt: String
   document: PlatformDocumentRef
   offer: PlatformOfferRef
+  deal: PlatformDealRef
 }
 
 type PlatformDocumentRef {
@@ -8817,6 +8822,22 @@ input RecordRepresentationAuthorityInput {
   disclosureVersion: String
   consentRecordedAt: DateTime
   reason: String
+  idempotencyKey: String!
+}
+
+input AttachSignedDocumentInput {
+  offerId: ID
+  dealId: ID
+  signedDocument: Upload!
+  idempotencyKey: String!
+}
+
+input ConfirmDocumentStepInput {
+  documentId: ID!
+  step: String!
+  recipientName: String
+  recipientAddress: String
+  channel: String
   idempotencyKey: String!
 }
 
