@@ -45,10 +45,10 @@ async function addEvent(sudo: any, e: { brokerageId: string; documentId: string;
     data: {
       brokerage: { connect: { id: e.brokerageId } }, eventKey: `DE-${digest(`${e.documentId}:${e.keyBase}:${e.eventType}`).slice(0, 24)}`,
       document: { connect: { id: e.documentId } }, deal: { connect: { id: e.dealId } }, ...(e.offerId ? { offer: { connect: { id: e.offerId } } } : {}),
-      eventType: e.eventType, documentSha256: e.sha, templateSha256: e.sha, certificateSha256: e.eventType === 'signed' ? e.sha : null,
+      eventType: e.eventType, documentSha256: e.sha, templateSha256: e.sha, certificateSha256: e.sha,
       recipients: e.recipients, channel: e.channel, provider: 'Brokerage staff', providerReference: e.reference,
-      occurredAt: e.occurredAt.toISOString(), acknowledgedAt: e.acknowledged ? e.occurredAt.toISOString() : null, acknowledgementReference: e.acknowledged ? e.reference : null,
-      reason: '', actor: { connect: { id: e.actor } },
+      occurredAt: e.occurredAt.toISOString(), acknowledgedAt: e.acknowledged ? e.occurredAt.toISOString() : null, acknowledgementReference: e.reference,
+      reason: e.reference, actor: { connect: { id: e.actor } },
     },
     query: 'id',
   })
