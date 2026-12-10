@@ -8888,7 +8888,8 @@ input RecordCommissionReceiptInput {
   amountCents: String!
   currencyCode: String!
   externalReference: String!
-  sourceDocumentSha256: String!
+  receiptDocument: Upload
+  sourceDocumentSha256: String
   reason: String!
   idempotencyKey: String!
 }

@@ -155,7 +155,11 @@ export async function approveCommissionAllocation(_state: State, form: FormData)
   return submit('mutation ApproveAllocation($data: ApproveCommissionAllocationInput!) { approveCommissionAllocationCommand(data: $data) { ok message itemId replayed } }', 'approveCommissionAllocationCommand', { commissionId: value(form, 'commissionId'), batchKey: value(form, 'batchKey'), reason: value(form, 'reason') })
 }
 export async function recordCommissionReceipt(_state: State, form: FormData) {
-  return submit('mutation Receipt($data: RecordCommissionReceiptInput!) { recordCommissionReceiptCommand(data: $data) { ok message itemId replayed } }', 'recordCommissionReceiptCommand', { commissionId: value(form, 'commissionId'), batchKey: value(form, 'batchKey'), amountCents: value(form, 'amountCents'), currencyCode: value(form, 'currencyCode'), externalReference: value(form, 'externalReference'), sourceDocumentSha256: value(form, 'sourceDocumentSha256'), reason: value(form, 'reason') })
+  const upload = form.get('receiptDocument')
+  const receipt = upload instanceof File && upload.size > 0 ? upload : null
+  if (!receipt) return { ok: false, message: 'Attach the receipt document (PDF).' }
+  if (receipt.size > 10_000_000) return { ok: false, message: 'The receipt must be under 10 MB.' }
+  return submit('mutation Receipt($data: RecordCommissionReceiptInput!) { recordCommissionReceiptCommand(data: $data) { ok message itemId replayed } }', 'recordCommissionReceiptCommand', { commissionId: value(form, 'commissionId'), batchKey: value(form, 'batchKey'), amountCents: value(form, 'amountCents'), currencyCode: value(form, 'currencyCode'), externalReference: value(form, 'externalReference'), reason: value(form, 'reason') || 'Payment received.', ...(receipt ? { receiptDocument: receipt } : {}) })
 }
 export async function reverseCommissionEntry(_state: State, form: FormData) {
   return submit('mutation ReverseEntry($data: ReverseCommissionLedgerEntryInput!) { reverseCommissionLedgerEntryCommand(data: $data) { ok message itemId replayed } }', 'reverseCommissionLedgerEntryCommand', { entryId: value(form, 'entryId'), reason: value(form, 'reason') })

@@ -3,6 +3,7 @@ import type { Context } from '.keystone/types'
 
 import { boundedIdempotencyKey, boundedReason, isSha256 } from '../lib/authorityEvidence'
 import { activeAllocationBatches, commissionBatchState, commissionDecisionEntries } from '../lib/commissionState'
+import { pdfUpload } from './authorityCommands'
 import { evidenceActorId, evidenceBrokerageId, evidenceRole, runControlledEvidenceCommand } from './controlledEvidenceCommand'
 
 function clean(value: unknown) { return String(value || '').trim() }
@@ -97,9 +98,30 @@ export async function approveCommissionAllocationCommand(_root: unknown, { data 
   })
 }
 
+async function readReceiptFile(input: any) {
+  const upload = input ? await input : null
+  if (!upload) return null
+  if (!/\.pdf$/i.test(String(upload.filename || '')) && upload.mimetype !== 'application/pdf') throw new Error('Upload the receipt as a PDF.')
+  const chunks: Buffer[] = []
+  let size = 0
+  for await (const chunk of upload.createReadStream()) {
+    size += chunk.length
+    if (size > 10_000_000) throw new Error('The receipt must be under 10 MB.')
+    chunks.push(Buffer.from(chunk))
+  }
+  const bytes = Buffer.concat(chunks)
+  if (!bytes.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new Error('That file is not a PDF.')
+  return { bytes, filename: String(upload.filename || 'receipt.pdf') }
+}
+
 export async function recordCommissionReceiptCommand(_root: unknown, { data }: { data: any }, context: Context) {
-  const commissionId = clean(data.commissionId), batch = clean(data.batchKey), amount = cents(data.amountCents, 'Receipt amount'), code = currency(data.currencyCode), externalReference = clean(data.externalReference), sourceDocumentSha256 = clean(data.sourceDocumentSha256).toLowerCase(), reason = boundedReason(data.reason), key = boundedIdempotencyKey(data.idempotencyKey)
-  if (!commissionId || !batch || !externalReference || externalReference.length > 500 || !isSha256(sourceDocumentSha256)) throw new Error('Receipt requires an approved batch, external reference, and source-document hash.')
+  const commissionId = clean(data.commissionId), batch = clean(data.batchKey), amount = cents(data.amountCents, 'Receipt amount'), code = currency(data.currencyCode), externalReference = clean(data.externalReference), typedSha256 = clean(data.sourceDocumentSha256).toLowerCase(), reason = boundedReason(data.reason), key = boundedIdempotencyKey(data.idempotencyKey)
+  // The receipt document (bank advice, title company statement) is attached; the server computes its SHA-256.
+  let receiptFile: { bytes: Buffer; filename: string } | null = null
+  try { receiptFile = await readReceiptFile(data.receiptDocument) } catch (error) { return { ok: false, message: error instanceof Error ? error.message : 'Could not read that file.', itemId: null, replayed: false } }
+  const sourceDocumentSha256 = receiptFile ? crypto.createHash('sha256').update(receiptFile.bytes).digest('hex') : typedSha256
+  if (!receiptFile && !typedSha256) return { ok: false, message: 'Attach the receipt document (bank advice or settlement statement).', itemId: null, replayed: false }
+  if (!commissionId || !batch || !externalReference || externalReference.length > 500 || !isSha256(sourceDocumentSha256)) return { ok: false, message: 'Choose the approved split and enter the payment reference.', itemId: null, replayed: false }
   const brokerageId = evidenceBrokerageId(context) || '', request = { commissionId, batchKey: batch, amountCents: amount.toString(), currencyCode: code, externalReference, sourceDocumentSha256, reason }
   return runControlledEvidenceCommand(context, {
     eventKey: `command:commission:${commissionId}:receipt:${key}`, lockKey: `ledger:commission:${commissionId}`, permission: 'canManageDeals', managerRequired: true, request,
@@ -111,6 +133,9 @@ export async function recordCommissionReceiptCommand(_root: unknown, { data }: {
       if (!approvals.length || approvals[0].currencyCode !== code) return { result: { ok: false, message: 'A matching approved allocation batch is required.', itemId: null }, event: null as never }
       const duplicates = await sudo.query.CommissionLedgerEntry.findMany({ where: { commission: { id: { equals: commissionId } }, entryType: { equals: 'receipt' }, externalReference: { equals: externalReference } }, take: 1, query: 'id' })
       if (duplicates.length) return { result: { ok: false, message: 'This external receipt reference is already recorded.', itemId: null }, event: null as never }
+      if (receiptFile) {
+        await sudo.query.DealDocument.createOne({ data: { brokerage: { connect: { id: brokerageId } }, deal: { connect: { id: commission.deal.id } }, uploadedBy: { connect: { id: evidenceActorId(scoped)! } }, title: `Commission receipt ${externalReference}`, documentType: 'other', status: 'signed', fileUrl: `uploaded:sha256:${sourceDocumentSha256}`, signedAt: new Date().toISOString(), signedFile: { upload: pdfUpload(receiptFile.bytes, receiptFile.filename) } }, query: 'id' })
+      }
       const item = await sudo.query.CommissionLedgerEntry.createOne({ data: { brokerage: { connect: { id: brokerageId } }, entryKey: `${batch}:receipt:${key}`, batchKey: batch, commission: { connect: { id: commission.id } }, deal: { connect: { id: commission.deal.id } }, entryType: 'receipt', amountCents: amount.toString(), currencyCode: code, externalReference, sourceDocumentSha256, reason, preparedBy: { connect: { id: evidenceActorId(scoped)! } }, approvedBy: { connect: { id: evidenceActorId(scoped)! } }, occurredAt: new Date().toISOString() }, query: 'id' })
       const result = { ok: true, message: 'External commission receipt evidence appended; no funds were moved.', itemId: item.id }
       return { result, event: { eventType: 'commission.receipt_recorded', brokerageId, aggregateType: 'commission', aggregateId: commission.id, actorId: evidenceActorId(scoped), action: 'record_receipt', before: null, after: { ...result, amountCents: amount.toString(), externalReference } } }

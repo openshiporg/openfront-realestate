@@ -183,13 +183,13 @@ export function CommissionLedgerForms({ options }: { options: OperationsOptions 
         <RecordField name="commissionId" label="Commission" options={options.commissions} />
         <RecordField name="batchKey" label="Split" options={options.batchKeys} />
       </CommandForm>
-      <CommandForm action={recordCommissionReceipt} title="Record payment received">
+      <CommandForm action={recordCommissionReceipt} title="Record payment received" noteRequired={false} encType="multipart/form-data">
         <RecordField name="commissionId" label="Commission" options={options.commissions} />
         <RecordField name="batchKey" label="Approved split" options={options.batchKeys} />
         <MoneyField name="amountCents" label="Amount" />
         <TextField name="currencyCode" label="Currency" placeholder="USD" />
         <TextField name="externalReference" label="Payment reference" />
-        <TextField name="sourceDocumentSha256" label="Receipt checksum (SHA-256)" />
+        <FileInputField name="receiptDocument" label="Receipt document (PDF)" accept="application/pdf,.pdf" />
       </CommandForm>
       <CommandForm action={reverseCommissionEntry} title="Reverse an entry">
         <RecordField name="entryId" label="Entry" options={options.ledgerEntries} wide />

@@ -12,10 +12,20 @@ import { OpsDrawer } from './TaskForms'
 type State = { ok: boolean; message: string; uncertain?: boolean }
 const initial: State = { ok: false, message: '' }
 
+/** Announces the result inside the action itself: the row re-renders into its next step as soon as the save lands, which would drop an effect-based toast. */
+function announced(action: (state: State, form: FormData) => Promise<State>) {
+  return async (previous: State, form: FormData) => {
+    const result = await action(previous, form)
+    if (result.message) { if (result.ok) toast.success(result.message); else toast.error(result.message) }
+    return result
+  }
+}
+const attachAnnounced = announced(attachSignedDocument)
+const stepAnnounced = announced(confirmDocumentStep)
+
 function useToast(state: State, onOk?: () => void) {
   useEffect(() => {
-    if (!state.message) return
-    if (state.ok) { toast.success(state.message); onOk?.() } else toast.error(state.message)
+    if (state.ok) onOk?.()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state])
 }
@@ -26,7 +36,7 @@ type Evidence = { eventType: string; document?: { id: string } | null; offer?: {
 const OFFER_STEPS: Array<[string, string]> = [['delivered', 'Delivered'], ['presented', 'Presented'], ['acknowledged', 'Acknowledged']]
 
 function AttachForm({ target, onDone }: { target: { offerId?: string; dealId?: string }; onDone: () => void }) {
-  const [state, action, pending] = useActionState(attachSignedDocument, initial)
+  const [state, action, pending] = useActionState(attachAnnounced, initial)
   const id = useId()
   useToast(state, onDone)
   return (
@@ -42,7 +52,7 @@ function AttachForm({ target, onDone }: { target: { offerId?: string; dealId?: s
 }
 
 function StepButton({ documentId, step, label, needsRecipient, primary }: { documentId: string; step: string; label: string; needsRecipient?: boolean; primary?: boolean }) {
-  const [state, action, pending] = useActionState(confirmDocumentStep, initial)
+  const [state, action, pending] = useActionState(stepAnnounced, initial)
   useToast(state)
   const id = useId()
   return (
@@ -57,6 +67,7 @@ function StepButton({ documentId, step, label, needsRecipient, primary }: { docu
       ) : null}
       <Button type="submit" variant="ghost" size="sm" className={primary ? pillPrimaryClass : pillClass} disabled={pending}>{pending ? 'Saving…' : label}</Button>
       {!state.ok && state.message ? <p role="alert" className="basis-full text-xs text-destructive">{state.message}</p> : null}
+      {state.ok && state.message ? <p role="status" className="basis-full text-xs text-emerald-700 dark:text-emerald-400">{state.message}</p> : null}
     </form>
   )
 }

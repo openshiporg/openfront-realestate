@@ -434,7 +434,7 @@ export function extendGraphqlSchema(baseSchema: GraphQLSchema) {
       input CommissionAllocationLineInput { allocationType: String! amountCents: String! payeeUserId: ID payeeLabel: String }
       input ProposeCommissionAllocationInput { commissionId: ID! currencyCode: String! lines: [CommissionAllocationLineInput!]! reason: String! idempotencyKey: String! }
       input ApproveCommissionAllocationInput { commissionId: ID! batchKey: String! reason: String! idempotencyKey: String! }
-      input RecordCommissionReceiptInput { commissionId: ID! batchKey: String! amountCents: String! currencyCode: String! externalReference: String! sourceDocumentSha256: String! reason: String! idempotencyKey: String! }
+      input RecordCommissionReceiptInput { commissionId: ID! batchKey: String! amountCents: String! currencyCode: String! externalReference: String! receiptDocument: Upload sourceDocumentSha256: String reason: String! idempotencyKey: String! }
       input ReverseCommissionLedgerEntryInput { entryId: ID! reason: String! idempotencyKey: String! }
       input ReconcileCommissionLedgerInput { commissionId: ID! batchKey: String! externalReference: String! reason: String! idempotencyKey: String! }
 
