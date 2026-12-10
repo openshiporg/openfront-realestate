@@ -42,6 +42,8 @@ export async function requirePractitionerLicense(
       brokerage: { id: { equals: input.brokerageId } },
       practitioner: { id: { equals: input.practitionerId } },
       jurisdictionCode: { equals: input.jurisdictionCode.toUpperCase() },
+      // A renewal filed ahead of time must not hide the one in force today.
+      effectiveFrom: { lte: input.at || new Date() },
     },
     orderBy: [{ effectiveFrom: 'desc' }, { createdAt: 'desc' }],
     take: 1,
@@ -99,6 +101,8 @@ export async function requireRepresentationAuthority(
       practitioner: { id: { equals: input.practitionerId } },
       jurisdictionCode: { equals: input.jurisdictionCode.toUpperCase() },
       side: { equals: input.side },
+      // An agreement filed ahead of its start date must not hide the one in force today.
+      effectiveFrom: { lte: input.at || new Date() },
       // A listing-specific agreement, or one that covers an area (no single listing).
       ...(input.propertyId ? { OR: [{ property: { id: { equals: input.propertyId } } }, { property: null }] } : {}),
     },
