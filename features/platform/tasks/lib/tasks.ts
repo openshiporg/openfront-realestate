@@ -1,3 +1,4 @@
+import { getAuthenticatedUser } from '@/features/dashboard/actions/auth'
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient'
 
 export type AgentTaskRow = {
@@ -41,8 +42,8 @@ export type TaskCounts = { open: number; inProgress: number; blocked: number; do
 
 /** The signed-in user's id, so the page can open on their own tasks. */
 export async function getViewerId(): Promise<string | null> {
-  const response = await keystoneClient<{ authenticatedItem: { id?: string } | null }>('query TaskViewer { authenticatedItem { ... on User { id } } }', {}, { cache: 'no-store' })
-  return response.success ? response.data.authenticatedItem?.id || null : null
+  const response = await getAuthenticatedUser() as { success: boolean; data?: { authenticatedItem?: { id?: string } | null } }
+  return response.success ? response.data?.authenticatedItem?.id || null : null
 }
 
 /** Tasks in every status for one agent (or everyone), with counts in the same scope. */
