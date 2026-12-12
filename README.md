@@ -1,4 +1,4 @@
-![openfront-real-estate](.github/logo.svg)
+![openfront-real-estate](https://github.com/user-attachments/assets/4d336a81-1c04-47b2-a08c-eb3f0a1ba657)
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fopenshiporg%2Fopenfront-realestate&env=DATABASE_URL%2CSESSION_SECRET)
 
