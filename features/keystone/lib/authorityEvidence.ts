@@ -11,19 +11,27 @@ export class ListingAuthorityDeniedError extends Error {
   }
 }
 
+/** Bad input the user can fix: commands turn it into { ok:false, message } instead of a masked error. */
+export class CommandInputError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'CommandInputError'
+  }
+}
+
 export function isSha256(value: unknown) {
   return SHA256.test(String(value || '').trim())
 }
 
 export function boundedReason(value: unknown) {
   const reason = String(value || '').trim()
-  if (!reason || reason.length > 5000) throw new Error('A bounded reason is required.')
+  if (!reason || reason.length > 5000) throw new CommandInputError('Write a short reason (under 5,000 characters).')
   return reason
 }
 
 export function boundedIdempotencyKey(value: unknown) {
   const key = String(value || '').trim()
-  if (!key || key.length > 120) throw new Error('A bounded idempotency key is required.')
+  if (!key || key.length > 120) throw new CommandInputError('A bounded idempotency key is required.')
   return key
 }
 
