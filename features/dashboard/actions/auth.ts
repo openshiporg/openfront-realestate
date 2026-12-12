@@ -1,5 +1,6 @@
 'use server';
 
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient';
 import { redirect } from 'next/navigation';
@@ -148,8 +149,8 @@ export async function resetPassword(
   }
 }
 
-export async function getAuthenticatedUser() {
-  return keystoneClient(`
+// One lookup per page render: the layout and the page's access check both ask for the signed-in user.
+const authenticatedUserOnce = cache(async () => keystoneClient(`
     query AuthenticatedUser {
       authenticatedItem {
         ... on User {
@@ -159,7 +160,10 @@ export async function getAuthenticatedUser() {
         }
       }
     }
-  `);
+  `))
+
+export async function getAuthenticatedUser() {
+  return authenticatedUserOnce()
 }
 
 export async function getAuthHeaders() {

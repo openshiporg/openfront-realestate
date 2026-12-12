@@ -1,4 +1,6 @@
+import { cache } from 'react'
 import { revalidatePath } from 'next/cache'
+import { getAuthenticatedUser } from '@/features/dashboard/actions/auth'
 import { keystoneClient } from '@/features/dashboard/lib/keystoneClient'
 
 export type RecordResult = { ok: boolean; message: string; id?: string | null }
@@ -7,7 +9,7 @@ type BrokerageRef = { id: string; status: string } | null
 type SessionShape = { authenticatedItem: { activeBrokerage: BrokerageRef; brokerageMemberships: Array<{ status: string; brokerage: BrokerageRef }> } | null }
 
 /** The brokerage new records belong to; mirrors activeBrokerageIds in features/keystone/access.ts. */
-export async function getActiveBrokerageId(): Promise<string | null> {
+export const getActiveBrokerageId = cache(async (): Promise<string | null> => {
   const response = await keystoneClient<SessionShape>(
     'query PlatformActiveBrokerage { authenticatedItem { ... on User { activeBrokerage { id status } brokerageMemberships { status brokerage { id status } } } } }',
     {},
@@ -19,7 +21,7 @@ export async function getActiveBrokerageId(): Promise<string | null> {
   const selected = item.activeBrokerage || (live.length === 1 ? live[0].brokerage : null)
   if (!selected || selected.status !== 'active') return null
   return live.filter(membership => membership.brokerage?.id === selected.id).length === 1 ? selected.id : null
-}
+})
 
 export type ViewerPermissions = { id: string | null; canManagePeople: boolean; canManageListings: boolean; canManageLeads: boolean; canManageDeals: boolean; canManageShowings: boolean; canManageRoles: boolean; canViewReports: boolean }
 
@@ -28,14 +30,13 @@ export function canChangeListing(viewer: ViewerPermissions, assignedAgentId?: st
   return viewer.canManageListings && (viewer.canManagePeople || Boolean(viewer.id && assignedAgentId === viewer.id))
 }
 
-export async function getViewerPermissions(): Promise<ViewerPermissions> {
-  const response = await keystoneClient<{ authenticatedItem: { id: string; role: ViewerPermissions | null } | null }>(
-    'query PlatformViewer { authenticatedItem { ... on User { id role { canManagePeople canManageListings canManageLeads canManageDeals canManageShowings canManageRoles canViewReports } } } }',
-    {}, { cache: 'no-store' },
-  )
-  const role = response.success ? response.data.authenticatedItem?.role : null
-  return { id: (response.success && response.data.authenticatedItem?.id) || null, canManagePeople: Boolean(role?.canManagePeople), canManageListings: Boolean(role?.canManageListings), canManageLeads: Boolean(role?.canManageLeads), canManageDeals: Boolean(role?.canManageDeals), canManageShowings: Boolean(role?.canManageShowings), canManageRoles: Boolean(role?.canManageRoles), canViewReports: Boolean(role?.canViewReports) }
-}
+/** Asked for by the layout, the page and its widgets: one lookup per render. */
+export const getViewerPermissions = cache(async (): Promise<ViewerPermissions> => {
+  // Same cached lookup the dashboard layout already made for this page.
+  const response = await getAuthenticatedUser() as { success: boolean; data?: { authenticatedItem?: { id: string; role: ViewerPermissions | null } | null } }
+  const role = response.success ? response.data?.authenticatedItem?.role : null
+  return { id: (response.success && response.data?.authenticatedItem?.id) || null, canManagePeople: Boolean(role?.canManagePeople), canManageListings: Boolean(role?.canManageListings), canManageLeads: Boolean(role?.canManageLeads), canManageDeals: Boolean(role?.canManageDeals), canManageShowings: Boolean(role?.canManageShowings), canManageRoles: Boolean(role?.canManageRoles), canViewReports: Boolean(role?.canViewReports) }
+})
 
 /** Runs a create/update/delete mutation whose result field is `field`, then revalidates `paths`. */
 export async function runRecordMutation(query: string, variables: Record<string, unknown>, field: string, success: string, paths: string[]): Promise<RecordResult> {
