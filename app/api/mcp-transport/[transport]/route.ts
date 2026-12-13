@@ -47,7 +47,15 @@ import { getBaseUrl } from '@/features/dashboard/lib/getBaseUrl';
 import { productsCardHtml, productCardHtml } from '@/mcp-ui/server/cards';
 import { headers as nextHeaders } from 'next/headers';
 import { clientSourceFromHeaders, internalIdentityHeaders, loopbackOrigin } from '@/features/keystone/lib/internal-origin';
-import { requireMcpSession } from '@/features/keystone/mcpGate';
+import { keystoneContext } from '@/features/keystone/context';
+import { authorizeMcpRequest, serveMcp } from '@/features/keystone/mcp-oauth/http';
+
+// What initialize and server/discover report. Modern (2026-07-28) clients skip the
+// handshake; serveMcp answers both eras and shapes results for the caller's version.
+const MCP_SERVER = {
+  serverInfo: { name: 'simple-mcp-server', version: '1.0.0' },
+  capabilities: { tools: { listChanged: true } },
+};
 
 // Get simple type name for display
 function getSimpleTypeName(type: any): string {
@@ -76,13 +84,13 @@ async function selfIdentityHeaders(endpoint: string): Promise<Record<string, str
 }
 
 // Execute GraphQL query with authentication
-async function executeGraphQL(query: string, graphqlEndpoint: string, cookie: string, variables?: any): Promise<any> {
+async function executeGraphQL(query: string, graphqlEndpoint: string, auth: Record<string, string>, variables?: any): Promise<any> {
   const response = await fetch(graphqlEndpoint, {
     method: 'POST',
     headers: {
       ...(await selfIdentityHeaders(graphqlEndpoint)),
       'Content-Type': 'application/json',
-      'Cookie': cookie,
+      ...auth,
     },
     body: JSON.stringify({ query, variables }),
   });
@@ -95,13 +103,13 @@ async function executeGraphQL(query: string, graphqlEndpoint: string, cookie: st
 }
 
 // Get GraphQL schema from introspection
-async function getGraphQLSchema(graphqlEndpoint: string, cookie: string): Promise<GraphQLSchema> {
+async function getGraphQLSchema(graphqlEndpoint: string, auth: Record<string, string>): Promise<GraphQLSchema> {
   const response = await fetch(graphqlEndpoint, {
     method: 'POST',
     headers: { 
       ...(await selfIdentityHeaders(graphqlEndpoint)),
       'Content-Type': 'application/json',
-      'Cookie': cookie,
+      ...auth,
     },
     body: JSON.stringify({ query: getIntrospectionQuery() }),
   });
@@ -128,46 +136,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
     // Construct GraphQL endpoint
     const graphqlEndpoint = await selfGraphqlEndpoint();
     
-    // Extract cookie from request
-    const cookie = request.headers.get('cookie') || ''
-
-    // Parse the JSON-RPC request, then refuse anonymous callers before any schema work.
+    // Parse the JSON-RPC request. Every call runs as one Keystone user: the session cookie
+    // (built-in assistant) or an MCP OAuth token. Without either, answer with the OAuth challenge.
     const body = await request.json();
-    const refused = await requireMcpSession(request, body);
-    if (refused) return refused;
-  
+    const authorization = await authorizeMcpRequest(keystoneContext, request, body);
+    if (authorization instanceof Response) return authorization;
+    const auth = authorization.forwardHeaders;
+
+    // initialize, server/discover, ping, notifications and version checks are
+    // answered by serveMcp; tools run below as the signed-in user.
+    return await serveMcp(request, body, MCP_SERVER, async () => {
     // Get the GraphQL schema
-    const schema = await getGraphQLSchema(graphqlEndpoint, cookie);
-    
-    // Handle the request based on method
-    if (body.method === 'initialize') {
-      return new Response(JSON.stringify({
-        jsonrpc: '2.0',
-        id: body.id,
-        result: {
-          protocolVersion: '2024-11-05',
-          capabilities: {
-            tools: { listChanged: true }
-          },
-          serverInfo: {
-            name: 'simple-mcp-server',
-            version: '1.0.0'
-          }
-        }
-      }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    } else if (body.method === 'notifications/initialized') {
-      return new Response(JSON.stringify({
-        jsonrpc: '2.0',
-        id: body.id,
-        result: {}
-      }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
-      });
-    } else if (body.method === 'tools/list') {
+    const schema = await getGraphQLSchema(graphqlEndpoint, auth);
+
+    if (body.method === 'tools/list') {
       // Return tools with comprehensive e-commerce workflow guidance
       const tools: Tool[] = [{
         name: 'listModels',
@@ -817,7 +799,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the query
-          const result = await executeGraphQL(queryString, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(queryString, graphqlEndpoint, auth);
           
           return new Response(JSON.stringify({
             jsonrpc: '2.0',
@@ -1070,7 +1052,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the mutation
-          const result = await executeGraphQL(mutationString, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(mutationString, graphqlEndpoint, auth);
           
           // Mark that data has changed
           dataHasChanged = true;
@@ -1109,7 +1091,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the mutation
-          const result = await executeGraphQL(mutationString, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(mutationString, graphqlEndpoint, auth);
           
           // Mark that data has changed
           dataHasChanged = true;
@@ -1147,7 +1129,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the mutation
-          const result = await executeGraphQL(mutationString, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(mutationString, graphqlEndpoint, auth);
           
           // Mark that data has changed
           dataHasChanged = true;
@@ -1300,7 +1282,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `.trim();
           
           // Execute the search query
-          const result = await executeGraphQL(queryString, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(queryString, graphqlEndpoint, auth);
           
           return new Response(JSON.stringify({
             jsonrpc: '2.0',
@@ -1380,7 +1362,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
 
-          const result = await executeGraphQL(queryString, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(queryString, graphqlEndpoint, auth);
           const products = result.data?.products || [];
 
           const uiResource = createUIResource({
@@ -1470,7 +1452,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
 
-          const result = await executeGraphQL(queryString, graphqlEndpoint, cookie || '', { where: whereClause });
+          const result = await executeGraphQL(queryString, graphqlEndpoint, auth, { where: whereClause });
           const product = result.data?.product;
 
           if (!product) {
@@ -1516,7 +1498,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const regionResult = await executeGraphQL(regionQuery, graphqlEndpoint, cookie || '');
+          const regionResult = await executeGraphQL(regionQuery, graphqlEndpoint, auth);
           const region = regionResult.data?.regions?.[0];
           
           if (!region) {
@@ -1556,7 +1538,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const cartResult = await executeGraphQL(createCartMutation, graphqlEndpoint, cookie || '');
+          const cartResult = await executeGraphQL(createCartMutation, graphqlEndpoint, auth);
           
           return new Response(JSON.stringify({
             jsonrpc: '2.0',
@@ -1587,7 +1569,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const result = await executeGraphQL(queryString, graphqlEndpoint, cookie || '', { cartId });
+          const result = await executeGraphQL(queryString, graphqlEndpoint, auth, { cartId });
           
           return new Response(JSON.stringify({
             jsonrpc: '2.0',
@@ -1633,7 +1615,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `;
           
           // Copy EXACT data structure from cart.ts  
-          const result = await executeGraphQL(addToCartMutation, graphqlEndpoint, cookie || '', {
+          const result = await executeGraphQL(addToCartMutation, graphqlEndpoint, auth, {
             cartId,
             data: {
               lineItems: {
@@ -1734,7 +1716,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           };
           
-          const result = await executeGraphQL(setShippingAddressMutation, graphqlEndpoint, cookie || '', {
+          const result = await executeGraphQL(setShippingAddressMutation, graphqlEndpoint, auth, {
             cartId,
             email,
             shippingAddress: addressData,
@@ -1783,7 +1765,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const result = await executeGraphQL(queryString, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(queryString, graphqlEndpoint, auth);
           
           // Create a flat list of countries for customer-friendly display
           const allCountries = result.data?.regions?.flatMap((region: any) => 
@@ -1841,7 +1823,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const result = await executeGraphQL(queryString, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(queryString, graphqlEndpoint, auth);
           
           // Create a flat list of countries for customer-facing display
           const allCountries = result.data?.regions?.flatMap((region: any) => 
@@ -1891,7 +1873,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const cartResult = await executeGraphQL(cartQuery, graphqlEndpoint, cookie || '');
+          const cartResult = await executeGraphQL(cartQuery, graphqlEndpoint, auth);
           const regionId = cartResult.data?.activeCart?.region?.id;
           
           if (!regionId) {
@@ -1909,7 +1891,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const result = await executeGraphQL(paymentProvidersQuery, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(paymentProvidersQuery, graphqlEndpoint, auth);
           
           return new Response(JSON.stringify({
             jsonrpc: '2.0',
@@ -1949,7 +1931,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const result = await executeGraphQL(createSessionsMutation, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(createSessionsMutation, graphqlEndpoint, auth);
           
           // Mark that data has changed
           dataHasChanged = true;
@@ -1999,7 +1981,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const addressResult = await executeGraphQL(createAddressMutation, graphqlEndpoint, cookie || '');
+          const addressResult = await executeGraphQL(createAddressMutation, graphqlEndpoint, auth);
           const addressId = addressResult.data?.createAddress?.id;
           
           if (!addressId) {
@@ -2032,7 +2014,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const result = await executeGraphQL(updateCartMutation, graphqlEndpoint, cookie || '');
+          const result = await executeGraphQL(updateCartMutation, graphqlEndpoint, auth);
           
           // Mark that data has changed
           dataHasChanged = true;
@@ -2086,7 +2068,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
           `;
           
           try {
-            const result = await executeGraphQL(completeOrderMutation, graphqlEndpoint, cookie || '');
+            const result = await executeGraphQL(completeOrderMutation, graphqlEndpoint, auth);
             
             // Mark that data has changed
             dataHasChanged = true;
@@ -2146,7 +2128,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
             }
           `;
           
-          const cartResult = await executeGraphQL(cartQuery, graphqlEndpoint, cookie || '', { cartId });
+          const cartResult = await executeGraphQL(cartQuery, graphqlEndpoint, auth, { cartId });
           const cart = cartResult.data?.activeCart;
           
           if (!cart) {
@@ -2245,6 +2227,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ tra
         headers: { 'Content-Type': 'application/json' },
       });
     }
+    });
   } catch (error) {
     return new Response(JSON.stringify({
       jsonrpc: '2.0',

@@ -59,6 +59,8 @@ import { RetentionPolicy } from './RetentionPolicy';
 import { TransactionFileEvent } from './TransactionFileEvent';
 import { PaymentProvider } from './PaymentProvider';
 import { Payment, PaymentWebhookReceipt } from './Payment';
+import { OAuthApp } from './OAuthApp';
+import { OAuthToken } from './OAuthToken';
 
 export const models = {
   DomainAuditEvent,
@@ -107,6 +109,8 @@ export const models = {
   PaymentProvider,
   Payment,
   PaymentWebhookReceipt,
+  OAuthApp,
+  OAuthToken,
 };
 
 // Where-filters and ordering reach hidden data (counts through a relation, startsWith on a hidden value),

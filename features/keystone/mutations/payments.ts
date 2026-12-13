@@ -1,6 +1,7 @@
 import type { Context } from '.keystone/types'
 
 import { activeBrokerageIds } from '../access'
+import { originFromHeaders } from '../mcp-oauth/core'
 import { enqueueDomainEvent } from '../lib/domainEvents'
 import { newAccessToken, formatMinorUsd, nextPaymentState, applicationFeeFor, publicStatusMessage, REQUESTABLE_PURPOSES, MAX_REQUEST_MINOR, stripeEventOutcome, assertAmountAndCurrency, PaymentMismatchError, type PaymentPurpose, type PaymentStatus } from '../lib/paymentState'
 import { leadIdentityKey } from './leadCapture'
@@ -24,12 +25,12 @@ function validToken(token: unknown): token is string {
 export function publicBaseUrl(context: Context) {
   const configured = process.env.PUBLIC_APP_URL || process.env.SMTP_STORE_LINK
   if (configured) return configured.replace(/\/+$/, '')
+  // Host only: X-Forwarded-* is never trusted for the app origin (APP_URL pins it).
   const headers = ((context as any).req?.headers || {}) as Record<string, string | string[] | undefined>
-  const first = (value: string | string[] | undefined) => String(Array.isArray(value) ? value[0] : value || '').split(',')[0].trim()
-  const host = first(headers['x-forwarded-host']) || first(headers.host)
-  const proto = first(headers['x-forwarded-proto']) || (/^(localhost|127\.)/.test(host) ? 'http' : 'https')
-  if (!host || !/^[a-z0-9.-]+(?::\d+)?$/i.test(host)) throw new Error('Public URL is not configured')
-  return `${proto}://${host}`
+  const host = Array.isArray(headers.host) ? headers.host[0] : headers.host
+  const origin = originFromHeaders({ get: (name: string) => (name.toLowerCase() === 'host' ? host || null : null) })
+  if (!origin) throw new Error('Public URL is not configured')
+  return origin
 }
 
 /** The brokerage's online provider: installed, configured, and able to host a checkout (not manual). */
