@@ -82,14 +82,7 @@ export default async function ListingsPage({ searchParams }: Props) {
     <>
       <StorefrontNav settings={settings} search={<ListingSearchForm key={JSON.stringify(params)} params={params} marketCity={settings.city} action="/listings" countLabel={countLabel} />} />
       <main className="sf-results">
-        <SearchSplit pins={listingPins(shown, listing => formatPriceShort(listing), { fullPrice: formatPrice, savedIds: save.savedIds })} area={parseMapArea(params.bounds)} searchable signedIn={save.signedIn} sheetLabel={countLabel || resultsHeading(params.type, settings.city)} footer={<StorefrontFooter settings={settings} />}>
-        <header className="sf-results-head sf-results-head--bar">
-          <div>
-            <h1>{resultsHeading(params.type, settings.city)}</h1>
-            {countLabel ? <p className="sf-num">{range ? `Showing ${range} of ${countLabel}` : countLabel}</p> : null}
-          </div>
-          {listings.length > 1 || params.sort ? <SortSelect params={params} /> : null}
-        </header>
+        <SearchSplit pins={listingPins(shown, listing => formatPriceShort(listing), { fullPrice: formatPrice, savedIds: save.savedIds })} area={parseMapArea(params.bounds)} searchable signedIn={save.signedIn} heading={resultsHeading(params.type, settings.city)} sheetLabel={range ? `Showing ${range} of ${countLabel}` : countLabel} footer={<StorefrontFooter settings={settings} />} sort={listings.length > 1 || params.sort ? <SortSelect params={params} /> : null}>
 
         {filters.length ? (
           <div className="sf-filters" aria-label="Active filters">

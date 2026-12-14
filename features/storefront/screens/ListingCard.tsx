@@ -27,8 +27,7 @@ function photoBadge(listing: StorefrontProperty) {
     return window ? { tone: 'open', text: <>Open House <span className="sf-num">{window}</span></> } : null
   }
   if (listing.status !== 'active') return { tone: listingTone(listing.status), text: listingStatusPlate(listing) }
-  if (listing.listingType === 'rent') return { tone: 'active', text: 'For rent' }
-  return null
+  return { tone: 'active', text: listingStatusPlate(listing) }
 }
 
 /**
@@ -46,7 +45,7 @@ export function ListingCard({ listing, priority = false, save, layout = 'module'
     <article className={`sf-card sf-card--${layout}`} data-saved={saved || undefined} data-listing-card={listing.id}>
       <div className="sf-card__media">
         {listing.imagePath
-          ? <Photo src={listing.imagePath} sizes="(min-width: 64rem) 20rem, 100vw" priority={priority} />
+          ? <Photo src={listing.imagePath} sizes="(min-width: 64rem) 33vw, (min-width: 44rem) 50vw, 100vw" priority={priority} />
           : <HomePhotoFallback label={listingAddress(listing)} />}
         {badge ? <span className="sf-badge" data-tone={badge.tone}>{badge.text}</span> : null}
       </div>
@@ -54,6 +53,7 @@ export function ListingCard({ listing, priority = false, save, layout = 'module'
       <div className="sf-card__body">
         <p className="sf-card__price sf-num">{formatPrice(listing)}</p>
         <h3 className="sf-card__title"><Link href={href}>{listingAddress(listing)}</Link></h3>
+        {layout === 'row' ? <p className="sf-card__place">{[listing.neighborhood, listing.city, listing.state].filter(Boolean).join(', ')}</p> : null}
         {facts.length ? (
           <ul className="sf-card__facts" aria-label="Beds, baths and size">
             {facts.map(([value, unit]) => <li key={unit}><span className="sf-num">{value}</span> {unit}</li>)}

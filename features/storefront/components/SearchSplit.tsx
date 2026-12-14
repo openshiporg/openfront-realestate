@@ -1,37 +1,44 @@
-import type { ReactNode } from 'react'
+'use client'
+
+import { useState, type ReactNode } from 'react'
+import { LayoutGrid, Map as MapIcon } from 'lucide-react'
 import { ListingsMap, type MapPin } from './ListingsMap'
 import { ResultsSheet } from './ResultsSheet'
 import type { MapArea } from '../lib/map-area'
 
-/**
- * Map-first search. From 64rem the map holds the left of the page while the results scroll beside it.
- * On a phone or tablet the map fills the screen and the results ride over it in a draggable sheet,
- * which carries the footer at its foot. The detail variant keeps its map beside the home on desktop.
- */
-export function SearchSplit({ pins, activeId, children, variant = 'results', overlay, sheetLabel, footer, area = null, searchable = false, signedIn = false }: {
+/** Render the listings without waiting for tiles. Map mode keeps the paired list and draggable sheet. */
+export function SearchSplit({ pins, children, sheetLabel, footer, area = null, searchable = false, signedIn = false, heading, sort }: {
   pins: MapPin[]
-  activeId?: string
   children: ReactNode
-  variant?: 'results' | 'detail'
-  overlay?: ReactNode
-  /** The count the phone sheet shows while it is lowered. */
+  heading: string
+  sort?: ReactNode
   sheetLabel?: string
-  /** Rendered inside the phone sheet; the page renders its own footer from 64rem. */
   footer?: ReactNode
   area?: MapArea | null
   searchable?: boolean
-  /** The map's preview hearts save in place when the shopper is signed in. */
   signedIn?: boolean
 }) {
+  const [map, setMap] = useState(false)
   return (
-    <div className="sf-split" data-variant={variant}>
-      <div className="sf-split__map">
-        <ListingsMap pins={pins} activeId={activeId} area={area} searchable={searchable} signedIn={signedIn} />
-        {overlay ? <div className="sf-split__overlay">{overlay}</div> : null}
+    <>
+      <div className="sf-market sf-container">
+        <div>
+          <h1>{heading}</h1>
+          {sheetLabel ? <p>{sheetLabel}</p> : null}
+        </div>
+        {sort}
+        <button className="sf-btn sf-btn--outline" type="button" aria-expanded={map} onClick={() => setMap(!map)}>
+          {map ? <><LayoutGrid aria-hidden />Grid</> : <><MapIcon aria-hidden />Map</>}
+        </button>
       </div>
-      {variant === 'results'
-        ? <ResultsSheet label={sheetLabel} footer={footer}>{children}</ResultsSheet>
-        : <div className="sf-split__main">{children}</div>}
-    </div>
+      {map ? (
+        <div className="sf-split" data-variant="results">
+          <div className="sf-split__map">
+            <ListingsMap pins={pins} area={area} searchable={searchable} signedIn={signedIn} />
+          </div>
+          <ResultsSheet label={sheetLabel} footer={footer}>{children}</ResultsSheet>
+        </div>
+      ) : <div className="sf-catalog sf-container">{children}</div>}
+    </>
   )
 }

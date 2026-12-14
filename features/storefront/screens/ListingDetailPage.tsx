@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { ArrowLeft, ArrowUpRight, Bath, BadgeCheck, BedDouble, CalendarDays, Mail, Phone, Ruler } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, Bath, BedDouble, CalendarDays, Mail, Phone, Ruler } from 'lucide-react'
 import { LocalDateTime } from '@/features/platform/showings/components/LocalDateTime'
 import { BrokerageMark } from '@/features/storefront/components/BrokerageMark'
 import { storeOwnMark } from '@/features/storefront/lib/store-mark'
@@ -14,7 +14,6 @@ import { StorefrontNav } from '@/features/storefront/components/StorefrontNav'
 import { CompactSearch } from '@/features/storefront/components/CompactSearch'
 import { listingPins } from '@/features/storefront/lib/map-pins'
 import { MortgageEstimate } from '@/features/storefront/components/MortgageEstimate'
-import { SearchSplit } from '@/features/storefront/components/SearchSplit'
 import { estimatedMonthly } from '@/features/storefront/lib/mortgage'
 import { getCustomer } from '@/features/storefront/lib/data/account'
 import { getSavedPropertyIds } from '@/features/storefront/lib/data/saved'
@@ -189,12 +188,13 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(listingJsonLd(listing, photos.map(photo => photo.imagePath), settings.businessName, origin)).replace(/</g, '\\u003c') }} />
       <StorefrontNav settings={settings} />
       <main className="sf-detail-page">
-        <SearchSplit pins={pins} activeId={listing.id} variant="detail" signedIn={Boolean(customer)} overlay={<CompactSearch marketCity={settings.city} type={listing.listingType === 'rent' ? 'rent' : 'sale'} />}>
+        <div className="sf-container sf-property">
           <nav className="sf-crumbs" aria-label="Breadcrumb">
             <Link href={listing.listingType === 'rent' ? '/listings?type=rent' : '/listings?type=sale'}><ArrowLeft aria-hidden />{resultsHeading(listing.listingType === 'rent' ? 'rent' : 'sale', settings.city)}</Link>
             {location ? <Link href={`/listings?q=${encodeURIComponent(location)}`}>{location}</Link> : null}
           </nav>
 
+          <CompactSearch marketCity={settings.city} type={listing.listingType === 'rent' ? 'rent' : 'sale'} />
           <ListingGallery photos={photos} title={listing.title} plaque={formatLocation(listing)} />
 
           <div className="sf-detail-head">
@@ -205,7 +205,6 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
               </div>
               <h1 id="listing-title" className="sf-detail-head__title">
                 {listingAddress(listing)}
-                {listing.status === 'active' ? <BadgeCheck aria-label="Active listing" className="sf-detail-head__verified" /> : null}
               </h1>
               {placeLine.length ? <p className="sf-detail-head__place">{placeLine.map((line, index) => <span key={index}>{line}{index < placeLine.length - 1 ? ',' : ''}</span>)}</p> : null}
               <p className="sf-detail-head__price sf-num">{formatPrice(listing)}</p>
@@ -323,7 +322,7 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
               </section>
             ) : null}
           </div>
-        </SearchSplit>
+        </div>
       </main>
       <StickyShowingBar>
         <div>

@@ -131,7 +131,10 @@ export function StorefrontNavBar({ settings, sections = { neighborhoods: true, a
           </div>
         ) : null}
 
-        {search ? <div className="sf-header__search">{search}</div> : null}
+        {search ? <div className="sf-header__search"><div className="sf-container sf-search-band">
+          <p>Explore {settings.city || 'homes'}</p>
+          {search}
+        </div></div> : null}
       </header>
 
       <TabBar pathname={pathname} signedIn={signedIn} savedHref={savedHref} />

@@ -75,8 +75,7 @@ export default async function HomePage({ searchParams }: { searchParams?: Promis
     <>
       <StorefrontNav settings={settings} sections={sections} search={<ListingSearchForm key={JSON.stringify(params)} params={params} marketCity={settings.city} action="/listings" countLabel={countLabel} />} />
       <main className="sf-home">
-        <SearchSplit pins={pins} searchable signedIn={save.signedIn} sheetLabel={countLabel || resultsHeading(params.type, settings.city)} footer={<StorefrontFooter settings={settings} sections={sections} />}>
-          <h1 className="sr-only">{resultsHeading(params.type, settings.city)}</h1>
+        <SearchSplit pins={pins} searchable signedIn={save.signedIn} heading={filtered ? resultsHeading(params.type, settings.city) : 'Homes for sale and rent'} sheetLabel={countLabel} footer={<StorefrontFooter settings={settings} sections={sections} />}>
           <section id="homes" aria-label="Homes">
             {error ? (
               <div className="sf-state" role="alert">
@@ -85,7 +84,7 @@ export default async function HomePage({ searchParams }: { searchParams?: Promis
               </div>
             ) : rows.length ? (
               <div className="sf-rows">
-                {rows.map((listing, index) => <ListingCard key={listing.id} listing={listing} priority={index < 2} save={save} layout="row" />)}
+                {rows.map((listing, index) => <ListingCard key={listing.id} listing={listing} priority={index < 3} save={save} layout="row" />)}
               </div>
             ) : (
               <div className="sf-state">
@@ -101,7 +100,7 @@ export default async function HomePage({ searchParams }: { searchParams?: Promis
 
           {agents.length ? (
             <section id="agents" className="sf-agents" aria-labelledby="agents-title">
-              <h2 id="agents-title" className="sf-agents__title">Top Agents{area}</h2>
+              <h2 id="agents-title" className="sf-agents__title">Our agents{area}</h2>
               <ul className="sf-agents__list">
                 {agents.slice(0, 4).map(agent => {
                   const contact = emailHref(agent.email) || phoneHref(agent.phone)
