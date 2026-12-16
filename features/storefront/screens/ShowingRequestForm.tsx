@@ -100,7 +100,7 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
       <div className="sf-sent" role="status">
         <CircleCheck aria-hidden />
         <h2>Request sent</h2>
-        {sent ? <p className="sf-sent__when">{sent}</p> : null}
+        {sent ? <p className="sf-sent__when">Your selection on this form: {sent}</p> : null}
         <p>{state.message.replace(/^Request sent\.\s*/, '') || 'An advisor will contact you to confirm the time.'}</p>
         {customer
           ? <Link href="/account" className="sf-btn sf-btn--outline sf-btn--block">My showings</Link>
@@ -158,7 +158,8 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
           <label><span>Phone</span><input className="sf-field" name="phone" type="tel" autoComplete="tel" defaultValue={customer?.phone || ''} /></label>
         </div>
         <p className="sf-hint">Email or phone required</p>
-        <label><span>Notes</span><textarea className="sf-field" name="message" rows={3} /></label>
+        <label><span>Notes</span><textarea className="sf-field" name="message" rows={3} aria-describedby="showing-notes-hint" /></label>
+        <p id="showing-notes-hint" className="sf-hint">Already requested this time? This form cannot update earlier notes. Contact the brokerage instead of submitting again.</p>
       </fieldset>
       {message ? <p className={!problem && state.ok ? 'sf-message sf-message--success' : 'sf-message'} role="status">{message}</p> : null}
       <button className="sf-btn sf-btn--primary sf-btn--block" disabled={locked}><CalendarDays aria-hidden /> {pending ? 'Sending…' : state.ok ? 'Request sent' : state.uncertain ? 'Request not confirmed' : 'Request showing'}</button>

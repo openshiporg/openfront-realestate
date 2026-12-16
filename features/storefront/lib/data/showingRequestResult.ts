@@ -17,6 +17,6 @@ export function classifyShowingRequestResult(response: unknown): ShowingRequestS
   if (typeof result.requestReference !== 'string' || !/^[a-f0-9]{64}$/.test(result.requestReference)) return unknownResult
   return {
     ok: true, requestReference: result.requestReference,
-    message: 'Request sent. An advisor will contact you to confirm a time.',
+    message: 'Request sent. This is not a confirmed appointment. This form does not change an existing request or its notes. Contact the brokerage to change the visit type or notes.',
   }
 }

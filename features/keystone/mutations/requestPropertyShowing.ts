@@ -91,6 +91,9 @@ export async function requestPropertyShowing(
     const customer = await context.sudo().query.User.findOne({ where: { id: customerId }, query: 'id activeBrokerage { id }' })
     if (customer?.activeBrokerage?.id !== brokerages[0].id) return { ok: false, message: 'Sign in with an account for this brokerage.', leadId: null, showingId: null }
   }
+  // Shared contact details do not establish ownership. Keep guest receipts uniform.
+  const guestReceipt = 'Request received for review, not a confirmed appointment. This form does not change an existing request or its notes. Contact the brokerage to change the visit type or notes.'
+
   const request = { propertyId, name, email: email.toLowerCase(), phone, requestedStart: requestedStart.toISOString(), showingType, message, ...(customerId ? { customerId } : {}) }
   const eventKey = key ? `public-showing-intent:${brokerages[0].id}:${domainPayloadHash(key)}` : null
   const requestReference = eventKey ? domainPayloadHash(eventKey) : null
@@ -100,7 +103,7 @@ export async function requestPropertyShowing(
       if (existing.brokerage?.id !== brokerages[0].id || existing.requestHash !== domainPayloadHash(request)) {
         return { ok: false, message: 'This request key was already used with different details. Contact the brokerage about the original request.', leadId: null, showingId: null }
       }
-      return { ok: true, message: 'Showing request already received. The advisor must still confirm availability.', leadId: null, showingId: null, requestReference }
+      return { ok: true, message: guestReceipt, leadId: null, showingId: null, requestReference }
     }
   }
   if (requestedStart.getTime() <= Date.now() || requestedStart.getTime() > Date.now() + 365 * 24 * 60 * 60_000) {
@@ -177,16 +180,30 @@ export async function requestPropertyShowing(
         // Never attach or disclose another account's/guest's request by email.
         ...(customerId ? { customer: { id: { equals: customerId } } } : { customer: null }),
       },
-      take: 1,
-      query: 'id',
+      take: customerId ? 2 : 1,
+      query: customerId ? 'id showingType requestSnapshot' : 'id',
     })
     if (exact.length) {
+      if (customerId && (exact.length > 1 || exact[0].showingType !== showingType)) {
+        return { ok: false, message: 'You already requested this time. Contact the brokerage to check or change the visit type.', leadId: null, showingId: null }
+      }
+      if (customerId) {
+        // Compare the original request, not editable staff notes or lead text.
+        const snapshot: unknown = exact[0].requestSnapshot
+        const original = snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)
+          ? snapshot as Record<string, unknown> : null
+        if (!original || original.version !== 1 || original.propertyId !== property.id ||
+            original.leadId !== capture.lead.id || original.scheduledStart !== requestedStart.toISOString() ||
+            original.showingType !== showingType || typeof original.notes !== 'string' || original.notes !== message) {
+          return { ok: false, message: 'You already requested this time. No notes were changed. Contact the brokerage to check or change the notes.', leadId: null, showingId: null }
+        }
+      }
       if (eventKey) await enqueueDomainEvent(transactionContext.sudo(), {
         eventKey, eventType: 'showing.request_intent_received', brokerageId: property.brokerage.id,
         aggregateType: 'showing', aggregateId: exact[0].id, action: 'request_receipt', request,
         after: { requestReference, receiptState: 'received', reusedShowing: true },
       })
-      return { ok: true, message: 'Showing request already received. The assigned agent will confirm availability.', leadId: null, showingId: null, ...(eventKey ? { requestReference } : {}) }
+      return { ok: true, message: customerId ? 'Showing request already received. No notes were changed. The time still needs confirmation.' : guestReceipt, leadId: null, showingId: null, ...(eventKey ? { requestReference } : {}) }
     }
     const recent = await transactionContext.sudo().query.Showing.findMany({
       where: { lead: { id: { equals: capture.lead.id } }, createdAt: { gte: new Date(Date.now() - 60 * 60_000).toISOString() } },
@@ -264,7 +281,7 @@ export async function requestPropertyShowing(
     return {
       ok: true,
       ...(eventKey ? { requestReference } : {}),
-      message: 'Showing requested. The assigned agent will confirm the appointment.',
+      message: customerId ? 'Showing requested. The assigned agent will confirm the appointment.' : guestReceipt,
       leadId: null,
       showingId: null,
     }
