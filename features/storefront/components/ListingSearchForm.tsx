@@ -23,12 +23,24 @@ const short = (value: number) => value >= 1_000_000 ? `$${(value / 1_000_000).to
 // The results reload as filters change and the form is remade with them; the panel stays open across that.
 let panelStaysOpen = false
 
-function searchHref(action: string, form: HTMLFormElement) {
+// The server accepts counts up to 20, beyond the common choices in the menus.
+function countOptions(common: number[], current?: string) {
+  const value = Number(current)
+  return Number.isInteger(value) && value > common[common.length - 1] && value <= 20 ? [...common, value] : common
+}
+
+function searchHref(action: string, form: HTMLFormElement, params: ListingSearchParams) {
   const query = new URLSearchParams()
   for (const [key, raw] of new FormData(form).entries()) {
     const value = String(raw).trim()
     if (!value || (key === 'propertyType' && value === 'any')) continue
     query.set(key, value)
+  }
+  // Refining the current search should not discard the selected map rectangle
+  // or city. A new location, however, must not be constrained by the old one.
+  if ((query.get('q') || '') === (params.q || '')) {
+    if (params.city) query.set('city', params.city)
+    if (params.bounds) query.set('bounds', params.bounds)
   }
   const search = query.toString()
   return search ? `${action}?${search}` : action
@@ -45,6 +57,8 @@ export function ListingSearchForm({ params, marketCity = '', action = '/listings
   const [open, setOpen] = useState(() => panelStaysOpen)
   useEffect(() => { panelStaysOpen = false }, [])
   const extra = [params.minPrice, params.baths, params.propertyType, params.type].filter(Boolean).length
+  const bedOptions = countOptions([1, 2, 3, 4, 5], params.beds)
+  const bathOptions = countOptions([1, 2, 3], params.baths)
   const caps = params.type === 'rent' ? RENT_CAPS : SALE_CAPS
   const cap = params.maxPrice ? Number(params.maxPrice) : 0
   const capOptions = cap && !caps.includes(cap) ? [...caps, cap].sort((a, b) => a - b) : caps
@@ -52,7 +66,7 @@ export function ListingSearchForm({ params, marketCity = '', action = '/listings
   function go() {
     const form = formRef.current
     if (!form) return
-    const href = searchHref(action, form)
+    const href = searchHref(action, form, params)
     startTransition(() => router.push(href, { scroll: false }))
   }
 
@@ -90,7 +104,7 @@ export function ListingSearchForm({ params, marketCity = '', action = '/listings
           <span>Beds</span>
           <select name="beds" defaultValue={params.beds || ''} onChange={go}>
             <option value="">Any Beds</option>
-            {[1, 2, 3, 4, 5].map(value => <option key={value} value={String(value)}>{value}+ beds</option>)}
+            {bedOptions.map(value => <option key={value} value={String(value)}>{value}+ beds</option>)}
           </select>
           <ChevronDown aria-hidden />
         </label>
@@ -123,7 +137,7 @@ export function ListingSearchForm({ params, marketCity = '', action = '/listings
             goFromPanel()
           }}>
             <option value="">Any</option>
-            {[1, 2, 3, 4, 5].map(value => <option key={value} value={String(value)}>{value}+</option>)}
+            {bedOptions.map(value => <option key={value} value={String(value)}>{value}+</option>)}
           </select>
         </label>
         <label className="sf-search__field">
@@ -136,7 +150,7 @@ export function ListingSearchForm({ params, marketCity = '', action = '/listings
         </label>
         <label className="sf-search__field">
           <span>Baths</span>
-          <select name="baths" defaultValue={params.baths || ''} className="sf-field" onChange={goFromPanel}><option value="">Any</option><option value="1">1+</option><option value="2">2+</option><option value="3">3+</option></select>
+          <select name="baths" defaultValue={params.baths || ''} className="sf-field" onChange={goFromPanel}><option value="">Any</option>{bathOptions.map(value => <option key={value} value={String(value)}>{value}+</option>)}</select>
         </label>
         <label className="sf-search__field">
           <span>Home type</span>
