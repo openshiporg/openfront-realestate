@@ -35,7 +35,7 @@ function photoBadge(listing: StorefrontProperty) {
  * the listing agent and "Book a showing". `row` lays it out beside the map; `module` stacks it in a grid.
  */
 export function ListingCard({ listing, priority = false, save, layout = 'module' }: { listing: StorefrontProperty; priority?: boolean; save?: SaveState; layout?: 'module' | 'row' }) {
-  const href = `/listings/${listing.slug}`
+  const href = `/listings/${encodeURIComponent(listing.slug)}`
   const saved = Boolean(save?.savedIds[listing.id])
   const facts = listingFacts(listing)
   const badge = photoBadge(listing)

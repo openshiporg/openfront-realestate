@@ -306,7 +306,7 @@ export default async function ListingDetailPage({ params }: ListingDetailProps) 
                 <ul className="sf-more__list">
                   {suggested.map(item => (
                     <li key={item.id}>
-                      <Link href={`/listings/${item.slug}`} className="sf-more__item">
+                      <Link href={`/listings/${encodeURIComponent(item.slug)}`} className="sf-more__item">
                         <span className="sf-more__photo">
                           {item.imagePath ? <Photo src={item.imagePath} sizes="(min-width: 64rem) 9rem, 7rem" /> : <HomePhotoFallback label={listingAddress(item)} showLabel={false} />}
                         </span>

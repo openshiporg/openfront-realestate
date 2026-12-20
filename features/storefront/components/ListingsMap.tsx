@@ -532,7 +532,7 @@ function PricePin({ pin, active, lifted, chosen, saved, onChoose, onHover, regis
 
 /** The chosen home: photo, price, address, facts and the heart. The card opens the home. */
 function PreviewCard({ pin, savedId, signedIn, floating = false, onClose }: { pin: MapPin; savedId: string | null; signedIn: boolean; floating?: boolean; onClose: () => void }) {
-  const href = `/listings/${pin.slug}`
+  const href = `/listings/${encodeURIComponent(pin.slug)}`
   const address = pin.address || pin.title
   return (
     <aside className="sf-preview" data-floating={floating || undefined} aria-label={`${address}, ${pin.priceText || pin.label}`}>
