@@ -51,30 +51,38 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
 
   // The open times for the next two weeks, in the home's own time zone. Built in the browser because they
   // depend on the current minute. The earliest open time starts chosen, so one tap is enough to book.
-  const [days, setDays] = useState<Day[]>([])
-  const [day, setDay] = useState('')
-  const [picked, setPicked] = useState('')
-  // Compared by content: a page refresh hands over a new list with the same bookings, which must not reset the choice.
+  const zone = timeZone || BROWSER_ZONE
+  const scope = JSON.stringify([propertyId, timeZone, durationMinutes])
   const bookedKey = JSON.stringify(booked)
+  const [picker, setPicker] = useState<{
+    scope: string; bookedKey: string; days: Day[]; day: string; picked: string
+  } | null>(null)
   useEffect(() => {
-    const zone = timeZone || BROWSER_ZONE
     const now = Date.now()
     const next = showingDays(now, zone).map(value => ({ day: value, slots: daySlots(value, zone, { now, durationMinutes, booked: JSON.parse(bookedKey) as BookedSlot[] }) }))
     const first = next.find(item => item.slots.some(slot => !slot.taken))
-    setDays(next)
-    setDay(first?.day || next[0]?.day || '')
-    setPicked(first?.slots.find(slot => !slot.taken)?.value || '')
-  }, [timeZone, durationMinutes, bookedKey])
-  const zone = timeZone || BROWSER_ZONE
+    setPicker(previous => {
+      const current = next.find(item => item.day === previous?.day && item.slots.some(slot => !slot.taken))
+      const day = current?.day || first?.day || next[0]?.day || ''
+      // Only the initial load can preselect a time. Never move an existing visit.
+      if (!previous) return { scope, bookedKey, days: next, day, picked: first?.slots.find(slot => !slot.taken)?.value || '' }
+      const retain = previous.scope === scope && current?.slots.some(slot => !slot.taken && slot.value === previous.picked)
+      return { scope, bookedKey, days: next, day, picked: retain ? previous.picked : '' }
+    })
+  }, [scope, zone, durationMinutes, bookedKey])
+  // Do not expose the old hidden value between a props change and the effect.
+  const ready = picker?.scope === scope && picker.bookedKey === bookedKey
+  const { days, day, picked } = ready ? picker : { days: [], day: '', picked: '' }
+  const noTimes = ready && !days.some(item => item.slots.some(slot => !slot.taken))
   const timeLabel = (slot: ShowingSlot) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone }).format(slot.start)
   const whenLabel = (slot?: ShowingSlot) => slot ? `${new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone }).format(slot.start)}${timeZoneName ? ` ${timeZoneName}` : ''}` : ''
   const openDay = days.find(item => item.day === day)
   const pickedSlot = days.flatMap(item => item.slots).find(slot => slot.value === picked)
   function chooseDay(next: Day) {
-    setDay(next.day)
+    if (!ready) return
     // Keep the same clock time on the new day when it is open; otherwise take that day's first open time.
     const same = next.slots.find(slot => !slot.taken && slot.value.slice(11) === picked.slice(11))
-    setPicked((same || next.slots.find(slot => !slot.taken))?.value || '')
+    setPicker({ ...picker, day: next.day, picked: (same || next.slots.find(slot => !slot.taken))?.value || '' })
     if (problem) setProblem('')
   }
 
@@ -83,6 +91,10 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
     const local = String(formData.get('requestedStart') || '')
+    if (!pickedSlot || pickedSlot.taken || local !== picked) {
+      setProblem(noTimes ? 'No showing times are open for these dates.' : 'Choose a day and time.')
+      return
+    }
     const issue = (local ? timeProblem(local, timeZone, timeZoneName) : 'Choose a day and time.') || (!String(formData.get('email') || '').trim() && !String(formData.get('phone') || '').trim() ? 'Add an email or phone number.' : '')
     setProblem(issue)
     if (issue) return
@@ -141,7 +153,7 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
                 <p className="sf-slots__label">{label}</p>
                 <div className="sf-slots__times">
                   {slots.map(slot => (
-                    <button key={slot.value} type="button" role="radio" aria-checked={slot.value === picked} disabled={slot.taken} className="sf-slots__time sf-num" onClick={() => { setPicked(slot.value); if (problem) setProblem('') }} aria-label={slot.taken ? `${timeLabel(slot)}, booked` : undefined}>{timeLabel(slot)}</button>
+                    <button key={slot.value} type="button" role="radio" aria-checked={slot.value === picked} disabled={slot.taken} className="sf-slots__time sf-num" onClick={() => { if (ready) setPicker({ ...picker, picked: slot.value }); if (problem) setProblem('') }} aria-label={slot.taken ? `${timeLabel(slot)}, booked` : undefined}>{timeLabel(slot)}</button>
                   ))}
                 </div>
               </div>
@@ -149,7 +161,7 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
           }) : null}
           <input type="hidden" name="requestedStart" value={picked} />
           <p id="showing-time-hint" className="sf-hint" aria-live="polite">
-            {pickedSlot ? whenLabel(pickedSlot) : days.length ? 'Choose a day and time.' : `${HOURS_LABEL}${timeZoneName ? `, ${timeZoneName}` : ''}`}
+            {noTimes ? 'No showing times are open for these dates.' : pickedSlot ? whenLabel(pickedSlot) : days.length ? 'Choose a day and time.' : `${HOURS_LABEL}${timeZoneName ? `, ${timeZoneName}` : ''}`}
           </p>
         </div>
         <label><span>Name</span><input className="sf-field" name="name" required autoComplete="name" defaultValue={customer?.name || ''} /></label>
@@ -162,7 +174,7 @@ export function ShowingRequestForm({ propertyId, customer, accountHref, timeZone
         <p id="showing-notes-hint" className="sf-hint">Already requested this time? This form cannot update earlier notes. Contact the brokerage instead of submitting again.</p>
       </fieldset>
       {message ? <p className={!problem && state.ok ? 'sf-message sf-message--success' : 'sf-message'} role="status">{message}</p> : null}
-      <button className="sf-btn sf-btn--primary sf-btn--block" disabled={locked}><CalendarDays aria-hidden /> {pending ? 'Sending…' : state.ok ? 'Request sent' : state.uncertain ? 'Request not confirmed' : 'Request showing'}</button>
+      <button className="sf-btn sf-btn--primary sf-btn--block" disabled={locked || !ready || noTimes}><CalendarDays aria-hidden /> {pending ? 'Sending…' : state.ok ? 'Request sent' : state.uncertain ? 'Request not confirmed' : 'Request showing'}</button>
       {customer
         ? <Link href="/account" className="sf-link">My showings</Link>
         : <Link href={accountHref} className="sf-link">Sign in to track showings</Link>}
