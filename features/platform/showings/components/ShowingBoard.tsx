@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { Fragment, useSyncExternalStore } from 'react'
+import { useSyncExternalStore } from 'react'
 import { stateTimeZone } from '@/features/lib/date-time'
 import { formatMoney as exactMoney, moneyToMinor } from '@/features/lib/money'
 import { cn } from '@/lib/utils'
@@ -79,14 +79,14 @@ export function ShowingBoard({ showings, versions }: { showings: PlatformShowing
 
   return (
     <DataTable label="Showings" head={head}>
-      {groups.map(group => (
-        <Fragment key={group.day}>
-          <tr>
+      {/* Keep each action mounted by showing ID, even when local days repeat or regroup. */}
+      {groups.flatMap(group => [
+          <tr key={`day:${group.items[0].id}`}>
             <th scope="colgroup" colSpan={6} className="border-b bg-muted/20 px-3 py-1.5 text-left text-xs font-semibold text-foreground">
               {group.shown ? group.day : ''}<span className="ml-2 font-medium tabular-nums text-muted-foreground">{group.items.length}</span>
             </th>
-          </tr>
-          {group.items.map(showing => {
+          </tr>,
+          ...group.items.map(showing => {
             const { property, lead, assignedAgent: agent } = showing
             const start = new Date(showing.scheduledStart)
             const shown = visible(showing)
@@ -99,7 +99,7 @@ export function ShowingBoard({ showings, versions }: { showings: PlatformShowing
             const action = <RowAction showing={showing} version={versions[showing.id]} href={href} now={now} />
             const hasAction = showing.status === 'requested' || (showing.status === 'scheduled' && start.getTime() <= now)
             return (
-              <tr key={showing.id} className="transition-colors hover:bg-muted/30">
+              <tr key={`showing:${showing.id}`} className="transition-colors hover:bg-muted/30">
                 <Td className="hidden whitespace-nowrap py-2 sm:table-cell">
                   <span className="block text-sm font-semibold tabular-nums text-foreground">{time}</span>
                   <span className="text-xs text-muted-foreground">{zone ? `${zone} · ` : ''}{label(showingTypeLabels, showing.showingType, 'Showing')}</span>
@@ -126,9 +126,8 @@ export function ShowingBoard({ showings, versions }: { showings: PlatformShowing
                 <Td className="hidden py-2 text-right md:table-cell">{action}</Td>
               </tr>
             )
-          })}
-        </Fragment>
-      ))}
+          }),
+      ])}
     </DataTable>
   )
 }
