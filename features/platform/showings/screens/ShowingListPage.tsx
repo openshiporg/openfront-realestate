@@ -69,6 +69,8 @@ export async function ShowingListPage({ searchParams }: PageProps) {
 
   const toConfirm = stats?.requested ?? 0
   const activeTab = statusTabs.find(tab => tab.value === status)
+  // Counts ignore the search and dates, so requests can be waiting while this view of the queue is empty.
+  const hiddenBy = status === 'requested' && toConfirm ? [q ? 'search' : '', range !== defaultRange(status) ? 'date range' : ''].filter(Boolean).join(' and ') : ''
 
   return (
     <PlatformPage
@@ -89,6 +91,10 @@ export async function ShowingListPage({ searchParams }: PageProps) {
           <ErrorBanner>{error}</ErrorBanner>
         ) : showings.length ? (
           <ShowingBoard showings={showings} versions={versions} />
+        ) : hiddenBy ? (
+          <EmptyState title={`No showings to confirm match this ${hiddenBy}`}>
+            <Link href={buildHref(status, defaultRange(status), '')} className={trackItemClass(false)}>Show all {toConfirm} to confirm</Link>
+          </EmptyState>
         ) : (
           <EmptyState title={status === 'requested' ? 'No showings to confirm' : `No ${activeTab && activeTab.value !== 'all' ? activeTab.label.toLowerCase() + ' ' : ''}showings in this range`}>
             {status === 'requested' ? <Link href={buildHref('scheduled', 'upcoming', q)} className={trackItemClass(false)}>Upcoming showings</Link> : null}
