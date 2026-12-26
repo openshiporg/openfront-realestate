@@ -1,6 +1,6 @@
 'use client'
 
-import { useActionState, useEffect, useId, useState } from 'react'
+import { useActionState, useEffect, useId, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -33,11 +33,15 @@ function UncertainNote({ state }: { state: ShowingActionState }) {
   return state.uncertain && state.message ? <p role="status" className="text-xs text-amber-700 dark:text-amber-400">{state.message}</p> : null
 }
 
-export function ShowingStatusButton({ showingId, leadId, status, label, expectedStatus, expectedUpdatedAt, expectedRevision, quiet = false }: { showingId: string; leadId?: string; status: string; label: string; expectedStatus: string; expectedUpdatedAt: string; expectedRevision: string; quiet?: boolean }) {
+/** `replacement` takes the button's place once the action no longer applies, but never hides a submission in progress or its result. */
+export function ShowingStatusButton({ showingId, leadId, status, label, expectedStatus, expectedUpdatedAt, expectedRevision, quiet = false, replacement }: { showingId: string; leadId?: string; status: string; label: string; expectedStatus: string; expectedUpdatedAt: string; expectedRevision: string; quiet?: boolean; replacement?: ReactNode }) {
   const [state, action, pending] = useActionState(updateShowingStatus, initialState)
   // A refusal stays under the button (StepNeeded); only success pops up.
   useResultToast(state.ok ? state : initialState, leadId)
 
+  if (replacement && !pending && !state.ok && !state.uncertain) {
+    return state.message ? <div className="inline-flex shrink-0 flex-col gap-1">{replacement}<StepNeeded state={state} leadId={leadId} /></div> : replacement
+  }
   return (
     <form action={action} className="inline-flex shrink-0 flex-col gap-1">
       <input type="hidden" name="showingId" value={showingId} />

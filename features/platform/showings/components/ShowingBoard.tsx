@@ -16,6 +16,13 @@ const subscribe = () => () => {}
 const clientSnapshot = () => true
 const serverSnapshot = () => false
 
+/** The board stays open all day: re-read the clock so row actions change when a start time passes. */
+const subscribeClock = (onTick: () => void) => {
+  const timer = setInterval(onTick, 30_000)
+  return () => clearInterval(timer)
+}
+const clockSnapshot = () => Math.floor(Date.now() / 1000) * 1000
+
 export type ShowingVersion = { expectedStatus: string; expectedUpdatedAt: string; expectedRevision: string }
 
 function formatMoney(value?: string | null, listingType?: string | null) {
@@ -36,9 +43,10 @@ const head = [
 function RowAction({ showing, version, href, now }: { showing: PlatformShowing; version?: ShowingVersion; href: string; now: number }) {
   if (showing.status === 'requested') {
     // A request whose time has passed cannot be confirmed; staff open it to reschedule or cancel.
-    return version && Date.parse(showing.scheduledStart) > now
-      ? <ShowingStatusButton showingId={showing.id} leadId={showing.lead?.id} status="scheduled" label="Confirm" {...version} />
-      : <Link href={href} className={cn(trackItemClass(false), 'max-sm:h-11')}>Review</Link>
+    const review = <Link href={href} className={cn(trackItemClass(false), 'max-sm:h-11')}>Review</Link>
+    return version
+      ? <ShowingStatusButton showingId={showing.id} leadId={showing.lead?.id} status="scheduled" label="Confirm" {...version} replacement={Date.parse(showing.scheduledStart) > now ? undefined : review} />
+      : review
   }
   if (showing.status === 'scheduled' && Date.parse(showing.scheduledStart) <= now) {
     return <Link href={href} className={cn(trackItemClass(false), 'max-sm:h-11')}>Record outcome</Link>
@@ -51,7 +59,7 @@ export function ShowingBoard({ showings, versions }: { showings: PlatformShowing
   const hydrated = useSyncExternalStore(subscribe, clientSnapshot, serverSnapshot)
   // A showing is an appointment at its property: use the property's zone (from its state); the viewer's zone only when unknown.
   // Viewer-zone text is empty until mounted, so no UTC text is ever shown.
-  const now = Date.now()
+  const now = useSyncExternalStore(subscribeClock, clockSnapshot, clockSnapshot)
   const zoneOf = (showing: PlatformShowing) => stateTimeZone(showing.property?.state) ?? undefined
   const formats = new Map<string, { day: Intl.DateTimeFormat; time: Intl.DateTimeFormat; zone: Intl.DateTimeFormat }>()
   const formatsFor = (showing: PlatformShowing) => {
