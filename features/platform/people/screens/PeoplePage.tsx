@@ -40,6 +40,9 @@ export async function PeoplePage({ searchParams }: { searchParams?: Promise<{ [k
   const view = params.view === 'teams' ? 'teams' : 'agents'
   const [{ agents, teams, error }, viewerId, permissions] = await Promise.all([getPlatformPeople(), currentUserId(), getViewerPermissions()])
   const canManageRoles = Boolean(permissions.canManageRoles)
+  // platformPeople caps each list separately. At the limit we only know the displayed counts.
+  const agentsAtLimit = agents.length >= 100
+  const teamsAtLimit = teams.length >= 100
   const activeTeams = teams.filter(team => team.status === 'active').length
   const brokerageId = agents.flatMap(agent => agent.memberships).find(membership => membership.isPrimary)?.brokerage?.id || agents[0]?.memberships[0]?.brokerage?.id
   const licensedAgents = agents.filter(agent => agent.licenseNumber).length
@@ -55,10 +58,15 @@ export async function PeoplePage({ searchParams }: { searchParams?: Promise<{ [k
         {brokerageId ? <AddMemberDrawer brokerageId={brokerageId} /> : null}
       </>}
       toolbar={<>
-        {error !== null ? null : <Stats items={[['Agents', agents.length], ['Licensed', licensedAgents], ['Teams', teams.length], ['Active teams', activeTeams]]} />}
+        {error !== null ? null : <Stats items={[
+          [agentsAtLimit ? 'Agents shown' : 'Agents', agents.length],
+          [agentsAtLimit ? 'Licensed shown' : 'Licensed', licensedAgents],
+          [teamsAtLimit ? 'Teams shown' : 'Teams', teams.length],
+          [teamsAtLimit ? 'Active shown' : 'Active teams', activeTeams],
+        ]} />}
         <FilterTabs label="People views" items={[
-          { label: 'Agent workload', href: '/dashboard/platform/people', active: view === 'agents', count: error !== null ? null : agents.length },
-          { label: 'Teams', href: '/dashboard/platform/people?view=teams', active: view === 'teams', count: error !== null ? null : teams.length },
+          { label: 'Agent workload', href: '/dashboard/platform/people', active: view === 'agents', count: error !== null || agentsAtLimit ? null : agents.length },
+          { label: 'Teams', href: '/dashboard/platform/people?view=teams', active: view === 'teams', count: error !== null || teamsAtLimit ? null : teams.length },
         ]} />
       </>}
     >

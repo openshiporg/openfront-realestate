@@ -77,5 +77,22 @@ for (const view of ['agents', 'teams']) {
       assert.equal(body.some(n => n.type === 'empty'), false);
       assert.equal(body.some(n => n.type === 'error'), !recovered);
     }
+    for (const [agentCount, teamCount] of [[100, 2], [1, 100], [100, 100], [99, 99]]) {
+      result = { error: null,
+        agents: Array.from({ length: agentCount }, (_, i) => ({ id: 'a' + i, name: 'Agent ' + i, memberships: [],
+          leadCount: 0, showingCount: 0, dealCount: 0, listingCount: 0, licenseNumber: i ? null : 'L' })),
+        teams: Array.from({ length: teamCount }, (_, i) => ({ id: 't' + i, name: 'Team ' + i,
+          status: i ? 'inactive' : 'active', members: [], description: 'Group', leadCount: 0, dealCount: 0 })),
+      };
+      const page = await PeoplePage({ searchParams: Promise.resolve({ view }) });
+      const toolbar = nodes(page.props.toolbar);
+      assert.deepEqual(toolbar.find(n => n.type === 'stats').props.items, [
+        [agentCount === 100 ? 'Agents shown' : 'Agents', agentCount], [agentCount === 100 ? 'Licensed shown' : 'Licensed', 1],
+        [teamCount === 100 ? 'Teams shown' : 'Teams', teamCount], [teamCount === 100 ? 'Active shown' : 'Active teams', 1],
+      ]);
+      const links = nodes(tabs.FilterTabs(toolbar.find(n => n.type === tabs.FilterTabs).props)).filter(n => n.type === 'a');
+      assert.deepEqual(links.map(link => nodes(link).find(n => n.type === 'span')?.props.children),
+        [agentCount === 100 ? undefined : agentCount, teamCount === 100 ? undefined : teamCount]);
+    }
   });
 }
