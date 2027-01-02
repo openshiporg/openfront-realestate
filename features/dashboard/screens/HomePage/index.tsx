@@ -98,7 +98,7 @@ async function WorkQueue() {
     { key: 'openDeals', label: 'Open deals', hint: 'Not closed yet', href: '/platform/pipeline', show: can.canManageDeals },
     { key: 'unpaid', label: 'Payments waiting', hint: 'Link sent, not paid', href: '/platform/payments', show: can.canManageLeads && can.canManageDeals },
     { key: 'activeListings', label: 'Active listings', hint: 'On the storefront', href: '/platform/listings', show: can.canManageListings },
-  ].filter(queue => queue.show && typeof counts[queue.key] === 'number')
+  ].filter(queue => queue.show && (queue.key === 'toConfirm' || typeof counts[queue.key] === 'number'))
   // A role with no work queues (an analyst) still gets a way to the one page it uses.
   const reports = can.canViewReports
   if (!queues.length && !reports) return null
@@ -109,7 +109,9 @@ async function WorkQueue() {
         {queues.map(queue => (
           <li key={queue.key}>
             <Link href={`${basePath}${queue.href}`} className="flex h-full min-h-[5.5rem] flex-col rounded-lg border bg-card p-4 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <span className="text-2xl font-semibold leading-none tabular-nums text-foreground">{counts[queue.key]}</span>
+              {typeof counts[queue.key] === 'number' ? (
+                <span className="text-2xl font-semibold leading-none tabular-nums text-foreground">{counts[queue.key]}</span>
+              ) : <span className="text-sm text-muted-foreground">Count unavailable</span>}
               <span className="mt-2 text-sm font-medium text-foreground">{queue.label}</span>
               <span className="text-xs text-muted-foreground">{queue.hint}</span>
             </Link>
@@ -132,7 +134,7 @@ type WaitingShowing = { id: string; scheduledStart: string; showingType: string 
 type WaitingLead = { id: string; name: string; intent: string | null; createdAt: string; property: { addressLine1: string } | null }
 
 const WAITING_ROWS = 5
-const SHOWING_TIME: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
+const SHOWING_TIME: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }
 const LEAD_TIME: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
 const LEAD_INTENT: Record<string, string> = { buy: 'Buying', rent: 'Renting', sell: 'Selling', invest: 'Investing' }
 const ROW = 'flex min-h-14 items-center justify-between gap-3 px-4 py-2.5 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
@@ -157,13 +159,15 @@ async function WaitingOnYou() {
     ${can.canManageShowings ? `showings(where: { status: { equals: requested } }, orderBy: { scheduledStart: asc }, take: ${WAITING_ROWS}) { id scheduledStart showingType lead { name } property { addressLine1 } assignedAgent { name } }` : ''}
     ${can.canManageLeads ? `leads(where: { status: { equals: new } }, orderBy: { createdAt: desc }, take: ${WAITING_ROWS}) { id name intent createdAt property { addressLine1 } }` : ''}
   }`)
+  const showingsUnavailable = can.canManageShowings && (!response.success || !Array.isArray(response.data.showings))
   const showings = response.success ? response.data.showings || [] : []
   const leads = response.success ? response.data.leads || [] : []
-  if (!showings.length && !leads.length) return null
+  if (!showingsUnavailable && !showings.length && !leads.length) return null
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      {showings.length ? (
+      {showingsUnavailable || showings.length ? (
         <WaitingList id="waiting-showings" title="Showings to confirm" allHref="/platform/showings">
+          {showingsUnavailable ? <li className="px-4 py-3 text-sm text-muted-foreground">Showing requests unavailable</li> : null}
           {showings.map(showing => (
             <li key={showing.id}>
               <Link href={`${basePath}/platform/showings/${showing.id}`} className={ROW}>
