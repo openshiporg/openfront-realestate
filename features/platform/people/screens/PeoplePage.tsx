@@ -55,17 +55,15 @@ export async function PeoplePage({ searchParams }: { searchParams?: Promise<{ [k
         {brokerageId ? <AddMemberDrawer brokerageId={brokerageId} /> : null}
       </>}
       toolbar={<>
-        <Stats items={[['Agents', agents.length], ['Licensed', licensedAgents], ['Teams', teams.length], ['Active teams', activeTeams]]} />
+        {error !== null ? null : <Stats items={[['Agents', agents.length], ['Licensed', licensedAgents], ['Teams', teams.length], ['Active teams', activeTeams]]} />}
         <FilterTabs label="People views" items={[
-          { label: 'Agent workload', href: '/dashboard/platform/people', active: view === 'agents', count: agents.length },
-          { label: 'Teams', href: '/dashboard/platform/people?view=teams', active: view === 'teams', count: teams.length },
+          { label: 'Agent workload', href: '/dashboard/platform/people', active: view === 'agents', count: error !== null ? null : agents.length },
+          { label: 'Teams', href: '/dashboard/platform/people?view=teams', active: view === 'teams', count: error !== null ? null : teams.length },
         ]} />
       </>}
     >
       <div className="space-y-5 pb-16">
-        {error ? <ErrorBanner>Agents could not be loaded. {error}</ErrorBanner> : null}
-
-        {view === 'agents' ? (
+        {error !== null ? <ErrorBanner>Agents and teams could not be loaded. {error}</ErrorBanner> : view === 'agents' ? (
           sorted.length ? (
             <DataTable
               label="Agent workload"
